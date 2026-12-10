@@ -1,0 +1,23 @@
+name: AeroCAD
+options:
+  bundleIdPrefix: com.aerocad
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  AeroCAD:
+    type: application
+    platform: iOS
+    sources:
+      - path: AeroCADApp.swift
+      - path: WebViewContainer.swift
+      - path: Assets.xcassets
+      - path: Resources/index.html
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.aerocad.inspector
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
