@@ -1,0 +1,3265 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AERO-CAD // glTF · GLB · ZIP Inspector & Optimizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            void: '#0b0f17',
+            panel: '#111827',
+            elevated: '#161f30',
+            line: '#1e293b',
+            cyan: {
+              400: '#38bdf8',
+              500: '#0ea5e9',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+        "jszip": "https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background-color: #0b0f17;
+      color: #e2e8f0;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #glCanvas {
+      touch-action: none;
+      -webkit-touch-callout: none;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #0b0f17; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+    .grid-bg {
+      background-image: radial-gradient(rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-screen bg-void text-slate-200 font-sans antialiased">
+
+  <!-- TOP HEADER BAR -->
+  <header class="h-12 shrink-0 bg-panel border-b border-line px-3 flex items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+        </svg>
+      </div>
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-xs font-bold tracking-wider uppercase text-slate-100 shrink-0">AERO-CAD</span>
+        <span id="modePillBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-400/10 text-cyan-400 border border-cyan-400/20 shrink-0">PROCEDURAL</span>
+        <span id="assetTitleBadge" class="text-xs font-mono text-slate-400 truncate">valkyrie_mk2_sc_spec.procedural</span>
+      </div>
+    </div>
+
+    <!-- Center Quick Telemetry Pill -->
+    <div id="topTelemetry" class="hidden xl:flex items-center gap-4 text-[11px] font-mono text-slate-400 bg-void/80 border border-line px-3 py-1 rounded-lg">
+      <span>NODES: <strong id="hdrNodes" class="text-slate-200">0</strong></span>
+      <span>MESHES: <strong id="hdrMeshes" class="text-slate-200">0</strong></span>
+      <span>TRIS: <strong id="hdrTris" class="text-cyan-400">0</strong></span>
+      <span>ANIMS: <strong id="hdrAnims" class="text-emerald-400">0</strong></span>
+    </div>
+
+    <!-- File Actions -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btnLoadDemo" title="Reset built-in Valkyrie MK1 procedural test craft"
+        class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-elevated hover:bg-slate-800 text-slate-300 border border-line transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+        </svg>
+        <span class="hidden sm:inline">Reset Demo</span>
+      </button>
+
+      <label for="fileInput"
+        class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-void transition flex items-center gap-1.5 shadow-lg shadow-cyan-500/20">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+        </svg>
+        <span>Open .ZIP / .GLB / .GLTF</span>
+      </label>
+      <input id="fileInput" type="file" multiple accept=".zip,.glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2" class="hidden" />
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
+
+    <!-- LEFT / CENTER 3D VIEWPORT -->
+    <section id="viewportContainer" class="relative flex-1 min-h-[42%] lg:min-h-0 bg-void grid-bg overflow-hidden">
+      <canvas id="glCanvas" class="block w-full h-full outline-none"></canvas>
+
+      <!-- Diagnostic Status / Error Banner -->
+      <div id="diagBanner" class="hidden absolute top-14 left-3 right-3 bg-rose-950/95 border border-rose-500/70 text-rose-100 px-3.5 py-2.5 rounded-xl shadow-2xl text-xs font-mono z-40 flex items-start justify-between gap-3">
+        <div class="space-y-0.5 min-w-0">
+          <div class="font-bold text-rose-300 uppercase tracking-wider text-[10px]">Viewport Diagnostic Alert</div>
+          <div id="diagBannerText" class="break-words leading-relaxed"></div>
+        </div>
+        <button id="btnCloseDiag" class="px-2 py-0.5 rounded bg-rose-900/80 hover:bg-rose-800 text-rose-200 text-[10px] shrink-0">Dismiss</button>
+      </div>
+
+      <!-- Drag-and-Drop Overlay -->
+      <div id="dropOverlay" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute inset-3 rounded-2xl border-2 border-dashed border-cyan-400 bg-void/85 backdrop-blur-sm z-40 flex flex-col items-center justify-center text-center p-6">
+        <div class="w-14 h-14 rounded-2xl bg-cyan-400/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+          </svg>
+        </div>
+        <h2 class="text-base font-semibold text-white">Drop <span class="text-cyan-400 font-mono">valkyrie_mk1.zip</span>, <span class="text-cyan-400 font-mono">.glb</span>, or <span class="text-cyan-400 font-mono">.gltf (+ .bin)</span></h2>
+        <p class="text-xs text-slate-400 mt-1 max-w-md">Unpacks ZIPs in-memory or synthesizes bounding-box geometry automatically if .gltf is opened without buffer.bin.</p>
+      </div>
+
+      <!-- Top-Left Viewport Overlays & Render Toggles -->
+      <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10 max-w-[calc(100%-1.5rem)]">
+        <button id="togWireframe" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-line text-slate-300 hover:border-slate-600 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-slate-600" id="dotWireframe"></span>Wireframe
+        </button>
+        <button id="togNormals" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-line text-slate-300 hover:border-slate-600 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-slate-600" id="dotNormals"></span>Normals
+        </button>
+        <button id="togBBox" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-cyan-400/50 text-cyan-300 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-cyan-400" id="dotBBox"></span>BBox
+        </button>
+        <button id="togPivots" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-line text-slate-300 hover:border-slate-600 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-slate-600" id="dotPivots"></span>Pivots
+        </button>
+        <button id="togShield" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-cyan-400/50 text-cyan-300 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-cyan-400" id="dotShield"></span>Shield
+        </button>
+        <button id="togGrid" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono bg-panel/90 backdrop-blur border border-cyan-400/50 text-cyan-300 transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-cyan-400" id="dotGrid"></span>Grid
+        </button>
+      </div>
+
+      <!-- Top-Right Exposure Slider -->
+      <div class="hidden sm:flex absolute top-3 right-3 items-center gap-2 bg-panel/90 backdrop-blur border border-line rounded-xl px-2.5 py-1.5 z-10">
+        <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">EV</span>
+        <input id="exposureSlider" type="range" min="0.4" max="2.5" step="0.05" value="1.15" class="w-20" />
+        <span id="exposureVal" class="text-[11px] font-mono text-cyan-400 w-8 text-right">1.15</span>
+      </div>
+
+      <!-- Bottom Camera Presets (kept clear of bottom-center host dock) -->
+      <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 z-10 pointer-events-none">
+        <div id="cameraPresetBar" class="pointer-events-auto flex flex-wrap items-center gap-1 bg-panel/90 backdrop-blur border border-line p-1 rounded-xl shadow-xl">
+          <button data-cam="exterior" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Exterior</button>
+          <button data-cam="front" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-300 hover:bg-elevated">Front</button>
+          <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-300 hover:bg-elevated">Port Side</button>
+          <button data-cam="top" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-300 hover:bg-elevated">Top</button>
+          <div id="dynamicAnchorButtons" class="flex flex-wrap items-center gap-1 pl-1 border-l border-line"></div>
+        </div>
+
+        <div class="pointer-events-auto hidden md:flex items-center gap-2 bg-panel/85 backdrop-blur border border-line px-2.5 py-1.5 rounded-xl text-[10px] font-mono text-slate-400">
+          <span>1-Finger Orbit · 2-Finger Pan/Zoom · Tap Mesh Inspect</span>
+        </div>
+      </div>
+
+      <!-- Toast Notification Banner -->
+      <div id="toastBanner" class="pointer-events-none opacity-0 transition-all duration-200 absolute top-14 left-1/2 -translate-x-1/2 bg-panel/95 border border-cyan-400/50 text-slate-100 px-3.5 py-2 rounded-xl shadow-2xl text-xs font-mono flex items-center gap-2 z-30 max-w-[90vw]">
+        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+        <span id="toastText" class="truncate">Loaded asset</span>
+      </div>
+    </section>
+
+    <!-- RIGHT-HAND MULTI-TAB INSPECTOR PANEL -->
+    <aside class="w-full lg:w-[420px] xl:w-[455px] h-[58%] lg:h-full shrink-0 bg-panel border-t lg:border-t-0 lg:border-l border-line flex flex-col min-h-0 z-10">
+
+      <!-- Tab Navigation Bar -->
+      <nav class="grid grid-cols-4 border-b border-line bg-void/60 p-1 gap-1 shrink-0">
+        <button data-tab="hierarchy" class="tab-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-elevated text-cyan-400 border border-cyan-400/30 transition">
+          Hierarchy
+        </button>
+        <button data-tab="animations" class="tab-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+          Animations
+        </button>
+        <button data-tab="materials" class="tab-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+          Materials
+        </button>
+        <button data-tab="optimize" class="tab-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+          Pack / Opt
+        </button>
+      </nav>
+
+      <!-- TAB 1: HIERARCHY & SELECTED NODE INSPECTOR -->
+      <div id="tab-hierarchy" class="tab-pane flex-1 flex flex-col min-h-0 overflow-hidden">
+        <!-- Search & Filter Bar -->
+        <div class="p-2 border-b border-line flex items-center gap-1.5 shrink-0">
+          <div class="relative flex-1">
+            <input id="nodeSearch" type="text" placeholder="Filter nodes (Canopy, MFD, Nacelle, VTOL)..."
+              class="w-full bg-void border border-line focus:border-cyan-400 rounded-lg pl-7 pr-2.5 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-500 outline-none" />
+            <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+          </div>
+          <button id="btnExpandAll" class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-800 border border-line text-[11px] font-mono text-slate-300" title="Expand All">+</button>
+          <button id="btnCollapseAll" class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-800 border border-line text-[11px] font-mono text-slate-300" title="Collapse All">−</button>
+        </div>
+
+        <!-- Guaranteed-Populated Scrollable Node Tree -->
+        <div id="sceneTree" class="flex-1 overflow-y-auto p-2 font-mono text-xs space-y-0.5 min-h-[110px]"></div>
+
+        <!-- Persistent Bottom Selected Node Inspector Card -->
+        <div id="nodeInspectorCard" class="shrink-0 border-t border-line bg-void/95 p-2.5 space-y-1.5 max-h-[48%] overflow-y-auto">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span id="selNodeIdx" class="px-1.5 py-0.5 rounded bg-cyan-400/15 text-cyan-400 border border-cyan-400/30 font-mono text-[11px]">#0</span>
+              <span id="selNodeName" class="font-mono text-xs font-semibold text-white truncate">ValkyrieMk1_Root</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnFocusSelected" class="px-2 py-1 rounded bg-elevated hover:bg-slate-800 border border-line text-[10px] font-mono text-cyan-400">Focus</button>
+              <button id="btnToggleNodeVis" class="px-2 py-1 rounded bg-elevated hover:bg-slate-800 border border-line text-[10px] font-mono text-slate-200">Visible</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-1 text-[11px] font-mono">
+            <div class="bg-panel border border-line rounded-lg px-2.5 py-1 flex justify-between">
+              <span class="text-slate-400">POS [m]</span>
+              <span id="selPos" class="text-slate-100">[0.000, 0.000, 0.000]</span>
+            </div>
+            <div class="bg-panel border border-line rounded-lg px-2.5 py-1 flex justify-between">
+              <span class="text-slate-400">ROT [deg]</span>
+              <span id="selRotEuler" class="text-slate-100">[0.0°, 0.0°, 0.0°]</span>
+            </div>
+            <div class="bg-panel border border-line rounded-lg px-2.5 py-1 flex justify-between">
+              <span class="text-slate-400">QUAT</span>
+              <span id="selRotQuat" class="text-slate-400">[0.00, 0.00, 0.00, 1.00]</span>
+            </div>
+            <div class="bg-panel border border-line rounded-lg px-2.5 py-1 flex justify-between">
+              <span class="text-slate-400">SCALE</span>
+              <span id="selScale" class="text-slate-100">[1.000, 1.000, 1.000]</span>
+            </div>
+            <div class="bg-panel border border-line rounded-lg px-2.5 py-1 flex justify-between gap-2">
+              <span class="text-slate-400 shrink-0">MESH / MAT</span>
+              <span id="selMeshMat" class="text-cyan-300 truncate text-right">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: ANIMATIONS DEBUGGER -->
+      <div id="tab-animations" class="tab-pane hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div class="p-3 border-b border-line space-y-2.5 shrink-0 bg-void/50">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Animation Clips (<span id="animCount">0</span>)</span>
+            <div class="flex items-center gap-1">
+              <button data-speed="0.25" class="speed-btn px-2 py-0.5 rounded text-[10px] font-mono bg-elevated text-slate-400 border border-line">0.25x</button>
+              <button data-speed="0.5" class="speed-btn px-2 py-0.5 rounded text-[10px] font-mono bg-elevated text-slate-400 border border-line">0.5x</button>
+              <button data-speed="1" class="speed-btn px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">1.0x</button>
+            </div>
+          </div>
+
+          <div id="animClipList" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto"></div>
+
+          <div class="bg-panel border border-line rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button id="btnAnimPlayPause" class="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-void font-semibold text-xs transition">
+                  Play
+                </button>
+                <button id="btnAnimReset" class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-800 border border-line text-xs font-mono text-slate-300">
+                  Reset
+                </button>
+                <button id="btnAnimLoop" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/40 text-xs font-mono text-cyan-300">
+                  Loop: ON
+                </button>
+              </div>
+              <span id="animTimeLabel" class="text-xs font-mono text-cyan-400">0.00s / 0.00s</span>
+            </div>
+            <input id="animScrubber" type="range" min="0" max="1" step="0.001" value="0" class="w-full" />
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-3 min-h-0">
+          <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-2 flex justify-between">
+            <span>Channel Target Bindings</span>
+            <span id="animTrackCountLabel" class="text-slate-500">0 tracks</span>
+          </div>
+          <div class="border border-line rounded-xl overflow-hidden">
+            <table class="w-full text-left border-collapse font-mono text-[11px]">
+              <thead class="bg-void text-slate-400 border-b border-line">
+                <tr>
+                  <th class="py-1.5 px-2">Target Node</th>
+                  <th class="py-1.5 px-2">Path</th>
+                  <th class="py-1.5 px-2 text-right">Keys</th>
+                </tr>
+              </thead>
+              <tbody id="animBindingsBody" class="divide-y divide-line/60 bg-panel"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: MATERIALS & SCENE STATS -->
+      <div id="tab-materials" class="tab-pane hidden flex-1 flex flex-col min-h-0 overflow-y-auto p-3 space-y-3">
+        <div class="grid grid-cols-3 gap-2 font-mono">
+          <div class="bg-void border border-line rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">TRIANGLES</div>
+            <div id="statTris" class="text-sm font-semibold text-cyan-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-void border border-line rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">VERTICES</div>
+            <div id="statVerts" class="text-sm font-semibold text-slate-100 mt-0.5">0</div>
+          </div>
+          <div class="bg-void border border-line rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">DRAW CALLS</div>
+            <div id="statDraws" class="text-sm font-semibold text-amber-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-void border border-line rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">NODES / MESHES</div>
+            <div id="statNodesMeshes" class="text-xs font-semibold text-slate-200 mt-0.5">0 / 0</div>
+          </div>
+          <div class="col-span-2 bg-void border border-line rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400">DIMENSIONS (W × H × L)</div>
+            <div id="statDimensions" class="text-xs font-semibold text-emerald-400 mt-0.5">0.00m × 0.00m × 0.00m</div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">PBR Materials (<span id="matCount">0</span>)</span>
+          <button id="btnClearMatHighlight" class="text-[10px] font-mono text-cyan-400 hover:underline">Reset Highlight</button>
+        </div>
+
+        <div id="materialList" class="space-y-2"></div>
+      </div>
+
+      <!-- TAB 4: PACKER & STATIC MERGE OPTIMIZER -->
+      <div id="tab-optimize" class="tab-pane hidden flex-1 flex flex-col min-h-0 overflow-y-auto p-3 space-y-3">
+        <div class="bg-void border border-line rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Static Geometry Batch Analyzer</h3>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono">Rig-Safe</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Merges static sibling meshes sharing identical PBR materials while protecting animated nodes, pivots, and cockpit anchors (<span class="font-mono text-cyan-400">PilotEyeAnchor</span>, <span class="font-mono text-cyan-400">MFD_Slot_*</span>).
+          </p>
+
+          <div class="grid grid-cols-2 gap-2 pt-1 font-mono">
+            <div class="bg-panel border border-line rounded-lg p-2.5">
+              <div class="text-[10px] text-slate-400">CURRENT DRAW CALLS</div>
+              <div id="optDrawsBefore" class="text-base font-bold text-amber-400 mt-0.5">0</div>
+            </div>
+            <div class="bg-panel border border-line rounded-lg p-2.5">
+              <div class="text-[10px] text-slate-400">OPTIMIZED ESTIMATE</div>
+              <div id="optDrawsAfter" class="text-base font-bold text-emerald-400 mt-0.5">0</div>
+            </div>
+            <div class="bg-panel border border-line rounded-lg p-2.5">
+              <div class="text-[10px] text-slate-400">PROTECTED NODES</div>
+              <div id="optProtectedCount" class="text-xs font-semibold text-cyan-400 mt-0.5">0 nodes</div>
+            </div>
+            <div class="bg-panel border border-line rounded-lg p-2.5">
+              <div class="text-[10px] text-slate-400">MERGEABLE MESHES</div>
+              <div id="optMergeableCount" class="text-xs font-semibold text-slate-200 mt-0.5">0 meshes</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button id="btnExportRawGlb"
+            class="w-full py-2.5 px-3 rounded-xl bg-elevated hover:bg-slate-800 border border-line hover:border-cyan-400/50 text-left transition flex items-center justify-between group">
+            <div>
+              <div class="text-xs font-semibold text-white group-hover:text-cyan-400 transition">Export Packed .GLB (Original Hierarchy)</div>
+              <div class="text-[11px] text-slate-400">Packs .gltf + buffer.bin + textures into a single binary .glb</div>
+            </div>
+            <span class="font-mono text-xs px-2 py-1 rounded bg-void text-cyan-400 border border-line">.GLB</span>
+          </button>
+
+          <button id="btnExportMergedGlb"
+            class="w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-void text-left transition flex items-center justify-between shadow-lg shadow-cyan-500/20">
+            <div>
+              <div class="text-xs font-bold">Export Merged Static .GLB (Optimized)</div>
+              <div class="text-[11px] text-void/80 font-medium">Batches static geometry per material; preserves all animations</div>
+            </div>
+            <span class="font-mono text-xs font-bold px-2 py-1 rounded bg-void/15 text-void">OPT .GLB</span>
+          </button>
+
+          <!-- GLTF 2.0 CONVERSION SECTION -->
+          <div class="pt-2 border-t border-line/70 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">glTF 2.0 JSON Conversion</span>
+              <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 cursor-pointer">
+                <input id="chkGltfUseOptimized" type="checkbox" class="accent-cyan-400 rounded cursor-pointer" />
+                <span>Apply Static Batching</span>
+              </label>
+            </div>
+
+            <button id="btnExportEmbeddedGltf"
+              class="w-full py-2.5 px-3 rounded-xl bg-elevated hover:bg-slate-800 border border-line hover:border-emerald-400/50 text-left transition flex items-center justify-between group">
+              <div>
+                <div class="text-xs font-semibold text-white group-hover:text-emerald-400 transition">Convert to Self-Contained .GLTF</div>
+                <div class="text-[11px] text-slate-400">Single human-readable JSON with embedded Base64 buffers & textures</div>
+              </div>
+              <span class="font-mono text-xs px-2 py-1 rounded bg-void text-emerald-400 border border-line">.GLTF</span>
+            </button>
+
+            <button id="btnExportGltfZip"
+              class="w-full py-2.5 px-3 rounded-xl bg-elevated hover:bg-slate-800 border border-line hover:border-amber-400/50 text-left transition flex items-center justify-between group">
+              <div>
+                <div class="text-xs font-semibold text-white group-hover:text-amber-400 transition">Convert to .GLTF + .BIN Package (.ZIP)</div>
+                <div class="text-[11px] text-slate-400">Splits JSON manifest & external binary buffer into a clean .zip bundle</div>
+              </div>
+              <span class="font-mono text-xs px-2 py-1 rounded bg-void text-amber-400 border border-line">.ZIP</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-void border border-line rounded-xl p-3 flex-1 min-h-[120px] flex flex-col">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">Protected Rig & Anchor Nodes</div>
+          <div id="protectedNodesList" class="font-mono text-[11px] text-slate-300 space-y-1 overflow-y-auto max-h-40"></div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { VertexNormalsHelper } from 'three/addons/helpers/VertexNormalsHelper.js';
+    import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+    import JSZip from 'jszip';
+
+    // -------------------------------------------------------------------------
+    // DIAGNOSTIC & TOAST BANNERS
+    // -------------------------------------------------------------------------
+    function showDiagnosticError(message, err = null) {
+      if (err) console.error('[AERO-CAD]', message, err);
+      const banner = document.getElementById('diagBanner');
+      const textEl = document.getElementById('diagBannerText');
+      if (banner && textEl) {
+        textEl.textContent = err ? `${message}: ${err.message || err}` : message;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('btnCloseDiag')?.addEventListener('click', () => {
+      document.getElementById('diagBanner')?.classList.add('hidden');
+    });
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const textEl = document.getElementById('toastText');
+      if (!banner || !textEl) return;
+      textEl.textContent = msg;
+      banner.classList.remove('opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.add('opacity-0'), 3200);
+    }
+
+    function setAssetModeBadge(label, variant = 'cyan') {
+      const badge = document.getElementById('modePillBadge');
+      if (!badge) return;
+      badge.textContent = label;
+      badge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ';
+      if (variant === 'amber') {
+        badge.className += 'bg-amber-500/15 text-amber-300 border-amber-400/40';
+      } else if (variant === 'emerald') {
+        badge.className += 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40';
+      } else {
+        badge.className += 'bg-cyan-400/10 text-cyan-400 border-cyan-400/20';
+      }
+    }
+
+    window.addEventListener('error', (e) => {
+      showDiagnosticError('Runtime Error', e.error || e.message);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      showDiagnosticError('Async Pipeline Error', e.reason);
+    });
+
+    // -------------------------------------------------------------------------
+    // APPLICATION STATE
+    // -------------------------------------------------------------------------
+    const state = {
+      assetName: 'valkyrie_mk2_sc_spec',
+      rootObject: null,
+      nodeList: [],
+      nodeIndexMap: new Map(),
+      animatedNodes: new Set(),
+      anchorNodes: new Map(),
+      selectedNode: null,
+      clips: [],
+      mixer: null,
+      activeAction: null,
+      activeClipIndex: 0,
+      isPlaying: true,
+      isLooping: true,
+      playbackSpeed: 1.0,
+      materials: [],
+      highlightedMaterial: null,
+      showWireframe: false,
+      showNormals: false,
+      showBBox: true,
+      showPivots: false,
+      showShield: true,
+      showGrid: true,
+      bboxHelper: null,
+      normalsHelpers: [],
+      activeBlobUrls: [],
+      protectedSet: new Set(),
+    };
+
+    // -------------------------------------------------------------------------
+    // THREE.JS RENDERER, SCENE, CAMERA & TOUCH CONTROLS (iPadOS SAFE)
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('viewportContainer');
+    const canvas = document.getElementById('glCanvas');
+
+    let renderer = null;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const initW = Math.max(container.clientWidth || window.innerWidth, 1);
+      const initH = Math.max(container.clientHeight || Math.floor(window.innerHeight * 0.45), 1);
+      renderer.setSize(initW, initH, false);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } catch (err) {
+      showDiagnosticError('WebGLRenderer Initialization Failed', err);
+    }
+
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      showDiagnosticError('WebGL context lost on device GPU. Tap Reset Demo to reload.');
+    });
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0f17);
+
+    // Protected PMREM environment generation (never blocks scene init on mobile GPUs)
+    try {
+      if (renderer) {
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.75;
+        roomEnv.dispose();
+        pmremGenerator.dispose();
+      }
+    } catch (envErr) {
+      console.warn('[AERO-CAD] PMREM environment fallback to direct lights:', envErr);
+    }
+
+    const initialAspect = Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1);
+    const camera = new THREE.PerspectiveCamera(45, initialAspect, 0.1, 500);
+    camera.position.set(7.5, 4.2, -8.5);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 0.05;
+    controls.maxDistance = 150;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+
+    // Three-point aerospace hangar lighting
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
+    keyLight.position.set(8, 12, -10);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
+    rimLight.position.set(-10, 6, 12);
+    scene.add(rimLight);
+
+    const gridHelper = new THREE.GridHelper(24, 24, 0x1e293b, 0x131b2b);
+    gridHelper.position.y = -0.98;
+    scene.add(gridHelper);
+
+    const axesHelper = new THREE.AxesHelper(1.25);
+    axesHelper.position.set(-5.5, -0.97, -5.5);
+    scene.add(axesHelper);
+
+    // -------------------------------------------------------------------------
+    // BUILT-IN VALKYRIE MK-II PROCEDURAL STARFIGHTER (STAR CITIZEN SPEC)
+    // Sculpted beveled airframe, live MFD/HUD canvas displays, retractable
+    // boarding ladder, physicalized component bays, 6-DOF RCS quads, VTOL,
+    // gimbaled ordnance, quantum spool FX, and 7 keyframed animation clips.
+    // -------------------------------------------------------------------------
+    function createMfdCanvasTexture(mode) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 384;
+      const ctx = c.getContext('2d');
+
+      // Deep aerospace MFD glass background
+      ctx.fillStyle = '#040b14';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Subtle scanline & tactical grid
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= c.width; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke();
+      }
+      for (let y = 0; y <= c.height; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+      }
+
+      // Outer bezel frame & header bar
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+      ctx.fillRect(10, 10, c.width - 20, 42);
+
+      ctx.font = 'bold 22px monospace';
+      ctx.fillStyle = '#7dd3fc';
+
+      if (mode === 'self') {
+        ctx.fillText('SELF STATUS // VALKYRIE MK-II', 24, 38);
+
+        // Shield bubble arcs (4 faces)
+        const cx = 195, cy = 212;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 10;
+        [[-0.78, 0.78], [0.85, 2.29], [2.36, 3.92], [3.99, 5.42]].forEach(([a0, a1]) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 104, a0, a1);
+          ctx.stroke();
+        });
+
+        // Top-down fighter silhouette schematic
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 78);
+        ctx.lineTo(cx + 22, cy - 22);
+        ctx.lineTo(cx + 82, cy + 36);
+        ctx.lineTo(cx + 76, cy + 56);
+        ctx.lineTo(cx + 28, cy + 44);
+        ctx.lineTo(cx + 18, cy + 72);
+        ctx.lineTo(cx - 18, cy + 72);
+        ctx.lineTo(cx - 28, cy + 44);
+        ctx.lineTo(cx - 76, cy + 56);
+        ctx.lineTo(cx - 82, cy + 36);
+        ctx.lineTo(cx - 22, cy - 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Telemetry bars on right
+        ctx.font = 'bold 18px monospace';
+        const metrics = [
+          ['SHD FRT', '100%', '#38bdf8'],
+          ['SHD AFT', '100%', '#38bdf8'],
+          ['HULL', '100%', '#34d399'],
+          ['TEMP', '312K', '#f59e0b'],
+          ['EM / IR', '4.2K', '#a78bfa'],
+        ];
+        metrics.forEach(([lbl, val, col], idx) => {
+          const y = 102 + idx * 52;
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(lbl, 336, y);
+          ctx.fillStyle = col;
+          ctx.fillText(val, 424, y);
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+          ctx.fillRect(336, y + 8, 148, 12);
+          ctx.fillStyle = col;
+          ctx.fillRect(336, y + 8, idx === 3 ? 88 : 142, 12);
+        });
+      } else if (mode === 'radar') {
+        ctx.fillText('TACTICAL RADAR // SCM 220 M/S', 24, 38);
+
+        const cx = 256, cy = 216;
+        // Concentric radar rings
+        [44, 88, 130].forEach((r) => {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, r * 1.25, r * 0.72, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        // Crosshairs
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.beginPath(); ctx.moveTo(cx - 170, cy); ctx.lineTo(cx + 170, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, cy - 102); ctx.lineTo(cx, cy + 102); ctx.stroke();
+
+        // Friendly & hostile radar contacts with elevation stems
+        const contacts = [
+          [cx + 68, cy - 36, -26, '#ef4444', 'HOSTILE-1'],
+          [cx - 86, cy - 18, 22, '#22c55e', 'WING-2'],
+          [cx + 24, cy + 44, -18, '#f59e0b', 'NAVB-04'],
+        ];
+        ctx.font = 'bold 15px monospace';
+        contacts.forEach(([x, y, dz, col, tag]) => {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + dz); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(x, y + dz, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillText(tag, x + 10, y + dz + 5);
+        });
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 18px monospace';
+        ctx.fillText('HDG 274°  |  G-SAFE: ON  |  COUPLED', 48, 356);
+      } else {
+        ctx.fillText('POWER & QUANTUM // VK-00', 24, 38);
+
+        // Classic Star Citizen Power Triangle
+        const pTop = [148, 92], pBL = [54, 268], pBR = [242, 268];
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(...pTop); ctx.lineTo(...pBL); ctx.lineTo(...pBR); ctx.closePath();
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+        ctx.fill();
+        ctx.stroke();
+
+        // Active allocation node
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(148, 198, 10, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = 'bold 18px monospace';
+        ctx.fillStyle = '#ef4444'; ctx.fillText('WEP 34%', 110, 82);
+        ctx.fillStyle = '#38bdf8'; ctx.fillText('SHD 33%', 28, 296);
+        ctx.fillStyle = '#34d399'; ctx.fillText('THR 33%', 196, 296);
+
+        // Component diagnostics column
+        const compRows = [
+          ['PWR', 'JS-300', 'ONLINE', '#f59e0b'],
+          ['SHD', 'FR-66', 'ONLINE', '#38bdf8'],
+          ['CLR', 'SNOWBLIND', '98%', '#14b8a6'],
+          ['QTD', 'VK-00', 'SPOOLED', '#a78bfa'],
+          ['AVI', 'P8-AR', 'NOMINAL', '#22c55e'],
+        ];
+        ctx.font = 'bold 16px monospace';
+        compRows.forEach(([cat, model, st, col], idx) => {
+          const y = 104 + idx * 46;
+          ctx.fillStyle = '#64748b'; ctx.fillText(cat, 280, y);
+          ctx.fillStyle = '#e2e8f0'; ctx.fillText(model, 326, y);
+          ctx.fillStyle = col; ctx.fillText(st, 422, y);
+        });
+        ctx.fillStyle = '#a78bfa';
+        ctx.fillText('QT CALIBRATION: STANTON-HURSTON 100%', 32, 356);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createHudCanvasTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 384;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+
+      ctx.strokeStyle = '#34d399';
+      ctx.fillStyle = '#34d399';
+      ctx.lineWidth = 3;
+
+      // Central flight path marker (velocity vector)
+      const cx = 256, cy = 192;
+      ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 34, cy); ctx.lineTo(cx - 16, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 16, cy); ctx.lineTo(cx + 34, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - 16); ctx.lineTo(cx, cy - 30); ctx.stroke();
+
+      // Pitch ladder rungs
+      [-90, -45, 45, 90].forEach((dy) => {
+        ctx.beginPath();
+        ctx.moveTo(cx - 88, cy + dy); ctx.lineTo(cx - 46, cy + dy);
+        ctx.moveTo(cx + 46, cy + dy); ctx.lineTo(cx + 88, cy + dy);
+        ctx.stroke();
+      });
+
+      // Speed & Altitude tapes
+      ctx.strokeRect(26, 70, 58, 240);
+      ctx.strokeRect(428, 70, 58, 240);
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('220', 34, 198);
+      ctx.fillText('4.8K', 432, 198);
+      ctx.fillText('SCM', 34, 58);
+      ctx.fillText('ALT', 436, 58);
+      ctx.fillText('HDG 274  [GUNS RDY]', 138, 44);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function buildDemoValkyrie() {
+      const root = new THREE.Group();
+      root.name = 'ValkyrieMk2_Root';
+
+      const mfdLeftTex = createMfdCanvasTexture('self');
+      const mfdCenterTex = createMfdCanvasTexture('radar');
+      const mfdRightTex = createMfdCanvasTexture('power');
+      const hudTex = createHudCanvasTexture();
+
+      const mats = {
+        armorDark: new THREE.MeshStandardMaterial({ name: 'Armor_DarkTitanium', color: 0x18202c, roughness: 0.42, metalness: 0.58 }),
+        hullWhite: new THREE.MeshStandardMaterial({ name: 'Hull_CeramicComposite', color: 0xc2ccd8, roughness: 0.38, metalness: 0.24 }),
+        hullSlate: new THREE.MeshStandardMaterial({ name: 'Hull_StealthSlate', color: 0x3b485b, roughness: 0.46, metalness: 0.40 }),
+        underbelly: new THREE.MeshStandardMaterial({ name: 'Hull_ThermalUnderbelly', color: 0x0e141f, roughness: 0.64, metalness: 0.38 }),
+        recess: new THREE.MeshStandardMaterial({ name: 'Recess_CarbonBay', color: 0x070a10, roughness: 0.88, metalness: 0.26 }),
+        redAccent: new THREE.MeshStandardMaterial({ name: 'Livery_SQ42_Crimson', color: 0xa61c1c, roughness: 0.36, metalness: 0.26 }),
+        hazardYellow: new THREE.MeshStandardMaterial({ name: 'Livery_HazardAmber', color: 0xeab308, roughness: 0.40, metalness: 0.18 }),
+        midGrey: new THREE.MeshStandardMaterial({ name: 'Hull_MidGrey', color: 0x56657a, roughness: 0.44, metalness: 0.34 }),
+        sensorRed: new THREE.MeshStandardMaterial({ name: 'Sensor_RedGlow', color: 0xff2211, emissive: 0xff1100, emissiveIntensity: 2.2, roughness: 0.2 }),
+        navWhite: new THREE.MeshStandardMaterial({ name: 'Nav_WhiteStrobe', color: 0xf8fafc, emissive: 0xe0f2fe, emissiveIntensity: 2.0, roughness: 0.15 }),
+        navGreen: new THREE.MeshStandardMaterial({ name: 'Nav_GreenStrobe', color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 2.2, roughness: 0.2 }),
+        canopyGlass: new THREE.MeshStandardMaterial({ name: 'CanopyGlass_GoldTint', color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.22, roughness: 0.06, metalness: 0.22, transparent: true, opacity: 0.24, depthWrite: false }),
+        canopyFrame: new THREE.MeshStandardMaterial({ name: 'Canopy_FrameMetal', color: 0x0c111a, roughness: 0.34, metalness: 0.72 }),
+        chromeOleo: new THREE.MeshStandardMaterial({ name: 'Chrome_HydraulicOleo', color: 0xdbeafe, roughness: 0.12, metalness: 0.94 }),
+        cockpitTub: new THREE.MeshStandardMaterial({ name: 'Cockpit_Tub', color: 0x0a0f18, roughness: 0.76, metalness: 0.34 }),
+        cyanLed: new THREE.MeshStandardMaterial({ name: 'Cockpit_CyanLED', color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.8, roughness: 0.25 }),
+        amberLed: new THREE.MeshStandardMaterial({ name: 'Cockpit_AmberLED', color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 1.7, roughness: 0.25 }),
+        seatFabric: new THREE.MeshStandardMaterial({ name: 'PilotSeat_BallisticWeave', color: 0x121925, roughness: 0.84, metalness: 0.12 }),
+        gunmetal: new THREE.MeshStandardMaterial({ name: 'Weapon_Gunmetal', color: 0x1e293b, roughness: 0.30, metalness: 0.80 }),
+        copperCoil: new THREE.MeshStandardMaterial({ name: 'Component_CopperBus', color: 0xb45309, roughness: 0.28, metalness: 0.88 }),
+        titanium: new THREE.MeshStandardMaterial({ name: 'Titanium_HeatBluedNozzle', color: 0x2b394f, roughness: 0.26, metalness: 0.86 }),
+        engineGlow: new THREE.MeshStandardMaterial({ name: 'Engine_PlasmaCore', color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 2.8, roughness: 0.18 }),
+        plumeMat: new THREE.MeshStandardMaterial({ name: 'EnginePlume_Afterburner', color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 2.1, transparent: true, opacity: 0.44, depthWrite: false }),
+        quantumRingMat: new THREE.MeshStandardMaterial({ name: 'QuantumDrive_Wavefield', color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 2.6, transparent: true, opacity: 0.55, depthWrite: false }),
+        missileBody: new THREE.MeshStandardMaterial({ name: 'Missile_Body', color: 0xdbe3ee, roughness: 0.35, metalness: 0.32 }),
+        missileHead: new THREE.MeshStandardMaterial({ name: 'Missile_SeekerHead', color: 0xb91c1c, roughness: 0.32, metalness: 0.26 }),
+        rocketFlame: new THREE.MeshStandardMaterial({ name: 'RocketFlame_Mat', color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 2.6, transparent: true, opacity: 0.86, depthWrite: false }),
+        modChassis: new THREE.MeshStandardMaterial({ name: 'Module_ChassisDark', color: 0x0d131d, roughness: 0.45, metalness: 0.68 }),
+        js300Glow: new THREE.MeshStandardMaterial({ name: 'Mat_PowerPlant_JS300_Glow', color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 2.0 }),
+        fr66Glow: new THREE.MeshStandardMaterial({ name: 'Mat_ShieldGen_FR66_Glow', color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 2.0 }),
+        coolerGlow: new THREE.MeshStandardMaterial({ name: 'Mat_Cooler_Snowblind_Glow', color: 0x14b8a6, emissive: 0x0d9488, emissiveIntensity: 1.8 }),
+        vk00Glow: new THREE.MeshStandardMaterial({ name: 'Mat_QuantumDrive_VK00_Glow', color: 0x8b5cf6, emissive: 0x7c3aed, emissiveIntensity: 2.4 }),
+        p8arGlow: new THREE.MeshStandardMaterial({ name: 'Mat_Avionics_P8AR_Glow', color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.8 }),
+        shieldDome: new THREE.MeshStandardMaterial({ name: 'BubbleShield_Geodesic', color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8, roughness: 0.12, transparent: true, opacity: 0.10, wireframe: true, depthWrite: false }),
+        mfdLeftMat: new THREE.MeshStandardMaterial({ name: 'MFD_SelfStatus_Screen', map: mfdLeftTex, emissive: 0xffffff, emissiveMap: mfdLeftTex, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0.1 }),
+        mfdCenterMat: new THREE.MeshStandardMaterial({ name: 'MFD_Radar_Screen', map: mfdCenterTex, emissive: 0xffffff, emissiveMap: mfdCenterTex, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0.1 }),
+        mfdRightMat: new THREE.MeshStandardMaterial({ name: 'MFD_PowerQT_Screen', map: mfdRightTex, emissive: 0xffffff, emissiveMap: mfdRightTex, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0.1 }),
+        hudGlass: new THREE.MeshStandardMaterial({ name: 'HUD_HologramGlass', map: hudTex, emissive: 0x34d399, emissiveMap: hudTex, emissiveIntensity: 1.35, roughness: 0.08, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
+      };
+
+      const addBox = (parent, name, w, h, d, mat, pos = [0, 0, 0], rot = [0, 0, 0]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.name = name;
+        m.position.set(...pos);
+        m.rotation.set(...rot);
+        parent.add(m);
+        return m;
+      };
+
+      const addCyl = (parent, name, rTop, rBot, h, segs, mat, pos = [0, 0, 0], rot = [0, 0, 0]) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, segs), mat);
+        m.name = name;
+        m.position.set(...pos);
+        m.rotation.set(...rot);
+        parent.add(m);
+        return m;
+      };
+
+      const addExtruded = (parent, name, pts, depth, bevel, mat, pos = [0, 0, 0], rot = [0, 0, 0]) => {
+        const shape = new THREE.Shape();
+        pts.forEach(([x, y], idx) => (idx === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth,
+          bevelEnabled: bevel > 0,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: 2,
+          curveSegments: 4,
+        });
+        geo.center();
+        const m = new THREE.Mesh(geo, mat);
+        m.name = name;
+        m.position.set(...pos);
+        m.rotation.set(...rot);
+        parent.add(m);
+        return m;
+      };
+
+      // -----------------------------------------------------------------------
+      // 1. SCULPTED AEROSPACE FUSELAGE & ARMOR CHINES
+      // -----------------------------------------------------------------------
+      const fuselageGroup = new THREE.Group();
+      fuselageGroup.name = 'FuselageGroup';
+      root.add(fuselageGroup);
+
+      // Sharp stealth chined radome + pitot probe
+      addCyl(fuselageGroup, 'Fuselage_PitotProbe', 0.008, 0.018, 0.44, 8, mats.chromeOleo, [0, -0.09, -4.96], [-Math.PI / 2, 0, 0]);
+      addCyl(fuselageGroup, 'Fuselage_RadomeTip', 0.035, 0.38, 0.92, 6, mats.armorDark, [0, -0.07, -4.34], [-Math.PI / 2, Math.PI / 6, 0]);
+      addCyl(fuselageGroup, 'Fuselage_ForwardNose', 0.38, 0.88, 1.92, 6, mats.hullWhite, [0, -0.01, -2.96], [-Math.PI / 2, Math.PI / 6, 0]);
+      addBox(fuselageGroup, 'Fuselage_NoseGlacis', 0.72, 0.14, 1.85, mats.hullSlate, [0, 0.30, -2.92], [0.16, 0, 0]);
+      addBox(fuselageGroup, 'Fuselage_NoseRedStripe', 0.24, 0.04, 1.68, mats.redAccent, [0, 0.39, -2.96], [0.16, 0, 0]);
+      addBox(fuselageGroup, 'Fuselage_NoseHazardChevron', 0.42, 0.03, 0.14, mats.hazardYellow, [0, 0.22, -3.76], [0.18, 0, 0]);
+
+      // Cockpit surrounding sponsons & LERX strakes (keeps cockpit cavity completely unobstructed)
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        addBox(fuselageGroup, `Fuselage_CockpitSponson_${S}`, 0.56, 0.58, 2.55, mats.hullWhite, [side * 0.96, 0.08, -0.92], [0, side * -0.07, side * 0.16]);
+        addBox(fuselageGroup, `Fuselage_CheekChine_${S}`, 0.26, 0.18, 2.25, mats.armorDark, [side * 1.18, -0.08, -1.62], [0.04, side * -0.22, side * 0.24]);
+        addBox(fuselageGroup, `Armor_ShoulderPlate_${S}`, 0.50, 0.16, 1.55, mats.armorDark, [side * 1.04, 0.52, 0.22], [0, 0, side * 0.28]);
+        addBox(fuselageGroup, `Livery_FlankStripe_${S}`, 0.04, 0.09, 1.25, mats.redAccent, [side * 1.28, 0.16, -0.86], [0, side * -0.07, 0]);
+        addBox(fuselageGroup, `Intake_Scoop_${S}`, 0.40, 0.34, 0.76, mats.armorDark, [side * 1.26, 0.06, -1.36]);
+        addBox(fuselageGroup, `Intake_SplitterPlate_${S}`, 0.04, 0.30, 0.54, mats.hullWhite, [side * 1.08, 0.06, -1.52]);
+        addBox(fuselageGroup, `Intake_Throat_${S}`, 0.28, 0.22, 0.16, mats.recess, [side * 1.28, 0.06, -1.72]);
+        addBox(fuselageGroup, `Intake_DangerStripe_${S}`, 0.04, 0.26, 0.10, mats.hazardYellow, [side * 1.47, 0.06, -1.58]);
+      });
+
+      // Lower cockpit tub hull & armored keel
+      addBox(fuselageGroup, 'Fuselage_CockpitBayHull', 1.48, 0.34, 2.48, mats.underbelly, [0, -0.31, -0.82]);
+      addBox(fuselageGroup, 'Fuselage_UnderbellyKeel', 0.96, 0.14, 5.10, mats.underbelly, [0, -0.47, -0.45]);
+
+      // Sculpted mid/aft structural spine with recessed bays for physicalized components
+      addBox(fuselageGroup, 'Fuselage_AftCoreFloor', 2.24, 0.28, 3.55, mats.underbelly, [0, -0.24, 1.48]);
+      addBox(fuselageGroup, 'Fuselage_AftBulkheadFwd', 2.18, 0.98, 0.32, mats.hullWhite, [0, 0.26, -0.18]);
+      addBox(fuselageGroup, 'Fuselage_AftBulkheadRear', 2.12, 0.92, 0.42, mats.hullSlate, [0, 0.26, 2.98]);
+      addBox(fuselageGroup, 'Fuselage_AftCenterSpine', 0.68, 0.88, 2.76, mats.recess, [0, 0.22, 1.38]);
+      addBox(fuselageGroup, 'Fuselage_RearUpperDeck_L', 0.66, 0.22, 3.20, mats.hullWhite, [-0.82, 0.68, 1.46], [0, 0, 0.16]);
+      addBox(fuselageGroup, 'Fuselage_RearUpperDeck_R', 0.66, 0.22, 3.20, mats.hullWhite, [0.82, 0.68, 1.46], [0, 0, -0.16]);
+      addBox(fuselageGroup, 'Dorsal_ArmoredRidge', 0.64, 0.18, 1.32, mats.midGrey, [0, 0.94, 0.42], [-0.08, 0, 0]);
+      addBox(fuselageGroup, 'Livery_SpineRedStripe', 0.16, 0.04, 1.18, mats.redAccent, [0, 1.04, 0.42], [-0.08, 0, 0]);
+
+      // Dorsal cooling louvers, radar sensor pod, refueling port & antennas
+      for (let i = 0; i < 5; i++) {
+        addBox(fuselageGroup, `Dorsal_Louver_${i}`, 0.44, 0.03, 0.075, mats.armorDark, [0, 0.82 - i * 0.035, 2.38 + i * 0.15], [0.28, 0, 0]);
+      }
+      addCyl(fuselageGroup, 'Dorsal_RefuelPort', 0.14, 0.16, 0.06, 12, mats.hazardYellow, [0, 1.02, 0.82]);
+      addBox(fuselageGroup, 'Dorsal_SensorPod', 0.34, 0.20, 0.46, mats.armorDark, [0, 1.11, 0.12]);
+      addBox(fuselageGroup, 'Dorsal_SensorEye', 0.16, 0.07, 0.05, mats.sensorRed, [0, 1.12, -0.12]);
+      addBox(fuselageGroup, 'BladeAntenna_Fwd', 0.03, 0.38, 0.12, mats.armorDark, [0.20, 1.24, 0.50], [-0.42, 0, 0]);
+      addBox(fuselageGroup, 'BladeAntenna_Aft', 0.025, 0.32, 0.09, mats.armorDark, [-0.22, 1.00, 2.34], [-0.45, 0, 0]);
+      addCyl(fuselageGroup, 'NavStrobe_Tail', 0.04, 0.04, 0.07, 10, mats.navWhite, [0, 0.46, 3.24]);
+
+      // Countermeasure Decoy / Chaff-Flare Launcher Pods (Aft Dorsal)
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const cmPod = new THREE.Group();
+        cmPod.name = `Countermeasure_Decoy_${S}`;
+        cmPod.position.set(side * 0.56, 0.78, 2.74);
+        fuselageGroup.add(cmPod);
+        addBox(cmPod, `CM_Housing_${S}`, 0.22, 0.12, 0.32, mats.armorDark);
+        addBox(cmPod, `CM_Cap_${S}`, 0.18, 0.04, 0.08, mats.hazardYellow, [0, 0.07, 0.06]);
+        for (let t = 0; t < 3; t++) {
+          addCyl(cmPod, `CM_Tube_${S}_${t}`, 0.022, 0.022, 0.05, 8, mats.recess, [-0.05 + t * 0.05, 0.06, -0.05]);
+        }
+      });
+
+      // Deployable Dorsal Hydraulic Airbrake
+      const airbrake = new THREE.Group();
+      airbrake.name = 'Airbrake_Dorsal';
+      airbrake.position.set(0, 0.88, 2.26);
+      fuselageGroup.add(airbrake);
+      addBox(airbrake, 'Airbrake_Plate', 0.58, 0.05, 0.62, mats.armorDark, [0, 0, 0.30]);
+      addBox(airbrake, 'Airbrake_HazardTrim', 0.52, 0.055, 0.08, mats.hazardYellow, [0, 0, 0.56]);
+      addCyl(airbrake, 'Airbrake_Actuator', 0.024, 0.024, 0.34, 8, mats.chromeOleo, [0, -0.08, 0.26], [0.65, 0, 0]);
+
+      // -----------------------------------------------------------------------
+      // 2. ARTICULATED BUBBLE CANOPY & RETRACTABLE BOARDING LADDER
+      // -----------------------------------------------------------------------
+      const canopyPivot = new THREE.Group();
+      canopyPivot.name = 'CanopyPivot';
+      canopyPivot.position.set(0, 0.96, -0.32);
+      root.add(canopyPivot);
+
+      const canopyGeo = new THREE.CapsuleGeometry(0.55, 1.12, 10, 18);
+      canopyGeo.rotateX(Math.PI / 2);
+      canopyGeo.scale(1.08, 0.72, 1.0);
+      const canopyMesh = new THREE.Mesh(canopyGeo, mats.canopyGlass);
+      canopyMesh.name = 'Canopy_Glass';
+      canopyMesh.position.set(0, -0.22, -0.88);
+      canopyPivot.add(canopyMesh);
+
+      addBox(canopyPivot, 'Canopy_Frame_TopBow', 0.055, 0.045, 1.62, mats.canopyFrame, [0, 0.15, -0.86]);
+      addBox(canopyPivot, 'Canopy_Frame_CrossBow', 1.08, 0.045, 0.055, mats.canopyFrame, [0, 0.05, -1.32]);
+      addBox(canopyPivot, 'Canopy_Frame_SillL', 0.055, 0.055, 1.72, mats.canopyFrame, [-0.57, -0.45, -0.86]);
+      addBox(canopyPivot, 'Canopy_Frame_SillR', 0.055, 0.055, 1.72, mats.canopyFrame, [0.57, -0.45, -0.86]);
+      addBox(canopyPivot, 'Canopy_RescueStencil_L', 0.015, 0.035, 0.24, mats.hazardYellow, [-0.60, -0.45, -1.16]);
+      addBox(canopyPivot, 'Canopy_RescueStencil_R', 0.015, 0.035, 0.24, mats.hazardYellow, [0.60, -0.45, -1.16]);
+
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const hydroArm = new THREE.Group();
+        hydroArm.name = `Canopy_HydroArm_${S}`;
+        hydroArm.position.set(side * 0.52, -0.36, -0.46);
+        canopyPivot.add(hydroArm);
+        addCyl(hydroArm, `Canopy_HydroPiston_${S}`, 0.018, 0.018, 0.36, 8, mats.chromeOleo, [0, -0.18, 0]);
+      });
+
+      // Signature Star Citizen Retractable Port-Side Boarding Ladder
+      const ladderGroup = new THREE.Group();
+      ladderGroup.name = 'BoardingLadderGroup';
+      ladderGroup.position.set(-1.18, -0.06, -1.04);
+      root.add(ladderGroup);
+
+      const ladderPivot = new THREE.Group();
+      ladderPivot.name = 'BoardingLadderPivot';
+      ladderGroup.add(ladderPivot);
+
+      addBox(ladderPivot, 'Ladder_BayCover', 0.04, 0.42, 0.38, mats.hullSlate, [-0.03, 0, 0]);
+      addBox(ladderPivot, 'Ladder_BayHazard', 0.045, 0.05, 0.34, mats.hazardYellow, [-0.035, 0.16, 0]);
+
+      const ladderExt = new THREE.Group();
+      ladderExt.name = 'BoardingLadderExt';
+      ladderExt.position.set(0, 0, 0);
+      ladderPivot.add(ladderExt);
+
+      addBox(ladderExt, 'Ladder_Rail_Fwd', 0.035, 0.92, 0.035, mats.armorDark, [0, -0.42, -0.14]);
+      addBox(ladderExt, 'Ladder_Rail_Aft', 0.035, 0.92, 0.035, mats.armorDark, [0, -0.42, 0.14]);
+      for (let r = 0; r < 4; r++) {
+        addBox(ladderExt, `Ladder_Rung_${r}`, 0.045, 0.025, 0.28, mats.chromeOleo, [0, -0.14 - r * 0.22, 0]);
+        addBox(ladderExt, `Ladder_RungGlow_${r}`, 0.05, 0.012, 0.20, mats.amberLed, [0, -0.14 - r * 0.22, 0]);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. PHYSICALIZED COCKPIT INTERIOR (LIVE MFDs, HOLO HUD, HOTAS, SEAT)
+      // -----------------------------------------------------------------------
+      const cockpitGroup = new THREE.Group();
+      cockpitGroup.name = 'CockpitInteriorGroup';
+      root.add(cockpitGroup);
+
+      const pilotEyeAnchor = new THREE.Object3D();
+      pilotEyeAnchor.name = 'PilotEyeAnchor';
+      pilotEyeAnchor.position.set(0, 0.72, -0.92);
+      cockpitGroup.add(pilotEyeAnchor);
+
+      addBox(cockpitGroup, 'Cockpit_Floor', 0.96, 0.06, 1.90, mats.cockpitTub, [0, -0.11, -1.16]);
+      addBox(cockpitGroup, 'Cockpit_RearBulkhead', 0.98, 0.86, 0.12, mats.cockpitTub, [0, 0.34, -0.36]);
+      addBox(cockpitGroup, 'Cockpit_SideConsole_L', 0.22, 0.20, 1.42, mats.cockpitTub, [-0.45, 0.14, -1.18]);
+      addBox(cockpitGroup, 'Cockpit_SideConsole_R', 0.22, 0.20, 1.42, mats.cockpitTub, [0.45, 0.14, -1.18]);
+      for (let i = 0; i < 5; i++) {
+        addBox(cockpitGroup, `Console_LED_L_${i}`, 0.14, 0.015, 0.045, i % 2 === 0 ? mats.cyanLed : mats.amberLed, [-0.42, 0.245, -0.74 - i * 0.19]);
+        addBox(cockpitGroup, `Console_LED_R_${i}`, 0.14, 0.015, 0.045, i % 2 === 0 ? mats.cyanLed : mats.amberLed, [0.42, 0.245, -0.74 - i * 0.19]);
+      }
+
+      // Rudder Pedals
+      addBox(cockpitGroup, 'RudderPedal_L', 0.10, 0.12, 0.03, mats.gunmetal, [-0.14, 0.04, -1.78], [-0.3, 0, 0]);
+      addBox(cockpitGroup, 'RudderPedal_R', 0.10, 0.12, 0.03, mats.gunmetal, [0.14, 0.04, -1.78], [-0.3, 0, 0]);
+
+      // Detailed Ejection Seat
+      const pilotSeat = new THREE.Group();
+      pilotSeat.name = 'PilotSeat';
+      pilotSeat.position.set(0, -0.06, -0.82);
+      cockpitGroup.add(pilotSeat);
+      addBox(pilotSeat, 'Seat_BaseCushion', 0.38, 0.12, 0.42, mats.seatFabric, [0, 0.08, -0.04]);
+      addBox(pilotSeat, 'Seat_SideBolster_L', 0.06, 0.28, 0.36, mats.armorDark, [-0.21, 0.22, 0.02]);
+      addBox(pilotSeat, 'Seat_SideBolster_R', 0.06, 0.28, 0.36, mats.armorDark, [0.21, 0.22, 0.02]);
+      addBox(pilotSeat, 'Seat_Backrest', 0.36, 0.56, 0.11, mats.seatFabric, [0, 0.40, 0.20], [0.22, 0, 0]);
+      addBox(pilotSeat, 'Seat_Harness_L', 0.045, 0.44, 0.02, mats.redAccent, [-0.10, 0.42, 0.14], [0.22, 0, 0]);
+      addBox(pilotSeat, 'Seat_Harness_R', 0.045, 0.44, 0.02, mats.redAccent, [0.10, 0.42, 0.14], [0.22, 0, 0]);
+      addBox(pilotSeat, 'Seat_Headrest', 0.24, 0.20, 0.12, mats.armorDark, [0, 0.76, 0.27], [0.12, 0, 0]);
+      addBox(pilotSeat, 'Seat_EjectHandle', 0.12, 0.035, 0.055, mats.hazardYellow, [0, 0.13, -0.26]);
+
+      // HOTAS Flight Stick & Split Throttle
+      const flightStick = new THREE.Group();
+      flightStick.name = 'FlightStick';
+      flightStick.position.set(0, 0.18, -1.36);
+      cockpitGroup.add(flightStick);
+      addCyl(flightStick, 'Stick_Shaft', 0.018, 0.024, 0.24, 8, mats.cockpitTub, [0, -0.04, 0]);
+      addCyl(flightStick, 'Stick_GripHead', 0.028, 0.024, 0.13, 8, mats.armorDark, [0, 0.09, 0.02]);
+      addBox(flightStick, 'Stick_Trigger', 0.014, 0.04, 0.03, mats.redAccent, [0, 0.11, -0.02]);
+
+      const throttle = new THREE.Group();
+      throttle.name = 'Throttle';
+      throttle.position.set(-0.43, 0.25, -1.32);
+      cockpitGroup.add(throttle);
+      addBox(throttle, 'Throttle_Quadrant', 0.08, 0.12, 0.20, mats.armorDark);
+      addBox(throttle, 'Throttle_Handle', 0.15, 0.055, 0.065, mats.gunmetal, [0, 0.075, -0.04]);
+
+      addBox(cockpitGroup, 'Dash_LowerPedestal', 0.96, 0.26, 0.34, mats.cockpitTub, [0, 0.10, -1.86]);
+      addBox(cockpitGroup, 'Dash_GlareShield', 1.04, 0.06, 0.38, mats.cockpitTub, [0, 0.48, -1.88]);
+
+      // 3x Live Canvas-Rendered Star Citizen MFD Displays
+      const addMfdPanel = (panelName, slotName, screenName, screenMat, pos, rot, w, h) => {
+        const dash = new THREE.Group();
+        dash.name = panelName;
+        dash.position.set(...pos);
+        dash.rotation.set(...rot);
+        cockpitGroup.add(dash);
+        addBox(dash, `${panelName}_Bezel`, w + 0.03, h + 0.03, 0.022, mats.armorDark, [0, 0, -0.008]);
+        const slot = new THREE.Object3D();
+        slot.name = slotName;
+        slot.position.set(0, 0, 0.011);
+        dash.add(slot);
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat);
+        screen.name = screenName;
+        screen.position.set(0, 0, 0.004);
+        slot.add(screen);
+      };
+
+      addMfdPanel('DashPanel_Center', 'MFD_Slot_C', 'MFD_Screen_C', mats.mfdCenterMat, [0, 0.33, -1.86], [-0.34, 0, 0], 0.28, 0.20);
+      addMfdPanel('DashPanel_Left', 'MFD_Slot_L', 'MFD_Screen_L', mats.mfdLeftMat, [-0.35, 0.32, -1.75], [-0.34, 0.36, 0.06], 0.26, 0.19);
+      addMfdPanel('DashPanel_Right', 'MFD_Slot_R', 'MFD_Screen_R', mats.mfdRightMat, [0.35, 0.32, -1.75], [-0.34, -0.36, -0.06], 0.26, 0.19);
+
+      // Holographic HUD Combiner Glass
+      const hudCombiner = new THREE.Group();
+      hudCombiner.name = 'HUD_Combiner';
+      hudCombiner.position.set(0, 0.59, -1.83);
+      cockpitGroup.add(hudCombiner);
+      addBox(hudCombiner, 'HUD_Bracket_L', 0.02, 0.17, 0.04, mats.canopyFrame, [-0.14, -0.02, 0.02], [0.32, 0, 0]);
+      addBox(hudCombiner, 'HUD_Bracket_R', 0.02, 0.17, 0.04, mats.canopyFrame, [0.14, -0.02, 0.02], [0.32, 0, 0]);
+      const hudPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.18), mats.hudGlass);
+      hudPlane.name = 'HUD_CombinerGlass';
+      hudPlane.rotation.set(0.32, 0, 0);
+      hudCombiner.add(hudPlane);
+
+      // -----------------------------------------------------------------------
+      // 4. SWEPT EXTRUDED AIRFOIL WINGS, FLAPS & CANTED V-TAILS
+      // -----------------------------------------------------------------------
+      const wingsGroup = new THREE.Group();
+      wingsGroup.name = 'WingsGroup';
+      root.add(wingsGroup);
+
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const wingNode = new THREE.Group();
+        wingNode.name = `Wing_${S}`;
+        wingsGroup.add(wingNode);
+
+        // Extruded swept delta combat wing planform
+        const wingPts = [
+          [0, -1.25],
+          [side * 3.58, 0.45],
+          [side * 3.58, 1.38],
+          [side * 1.40, 1.25],
+          [0, 1.02],
+        ];
+        addExtruded(wingNode, `WingAirfoil_${S}`, wingPts, 0.11, 0.025, mats.hullWhite, [side * 2.75, 0.05, 1.28], [Math.PI / 2, 0, 0]);
+
+        // Leading-edge dark titanium thermal strake & crimson SQ42 stripe
+        addBox(wingNode, `Wing_LeadingEdge_${S}`, 3.72, 0.13, 0.28, mats.armorDark, [side * 2.86, 0.055, 0.72], [0, side * -0.44, 0]);
+        addBox(wingNode, `Wing_RedStripe_${S}`, 2.55, 0.165, 0.22, mats.redAccent, [side * 2.95, 0.06, 1.56], [0, side * -0.36, 0]);
+
+        // Articulated Trailing-Edge Flap / Aileron
+        const flap = new THREE.Group();
+        flap.name = `WingFlap_${S}`;
+        flap.position.set(side * 2.90, 0.04, 2.28);
+        wingNode.add(flap);
+        addBox(flap, `WingFlap_Surface_${S}`, 1.78, 0.06, 0.36, mats.hullSlate, [0, 0, 0.18], [0, side * -0.06, 0]);
+
+        // Canted Wingtip Stabilizer Fin + Navigation Lights
+        const wingtipFin = addExtruded(
+          wingsGroup,
+          `WingtipFin_${S}`,
+          [[-0.78, -0.30], [0.55, -0.30], [0.78, 0.34], [0.05, 0.34]],
+          0.07,
+          0.015,
+          mats.armorDark,
+          [side * 4.66, 0.04, 2.28],
+          [0, 0, side * -0.14]
+        );
+        wingtipFin.geometry.rotateY(Math.PI / 2);
+        addCyl(wingNode, side < 0 ? 'NavLight_Port' : 'NavLight_Starboard', 0.036, 0.036, 0.07, 10, side < 0 ? mats.sensorRed : mats.navGreen, [side * 4.72, -0.02, 1.68]);
+
+        // Sculpted Canted V-Tail Vertical Stabilizer
+        const tailNode = new THREE.Group();
+        tailNode.name = `TailFin_${S}`;
+        wingsGroup.add(tailNode);
+        const tailFin = addExtruded(
+          tailNode,
+          `TailFinAirfoil_${S}`,
+          [[-0.88, -0.48], [0.68, -0.48], [0.92, 0.56], [0.18, 0.56]],
+          0.065,
+          0.015,
+          mats.armorDark,
+          [side * 1.40, 1.05, 2.42],
+          [0, 0, side * -0.40]
+        );
+        tailFin.geometry.rotateY(Math.PI / 2);
+        addBox(tailNode, `TailFin_TipFlash_${S}`, 0.08, 0.16, 0.62, mats.redAccent, [side * 1.62, 1.44, 2.90], [0, 0, side * -0.42]);
+      });
+
+      // -----------------------------------------------------------------------
+      // 5. TWIN MAIN ENGINE NACELLES (COMPRESSORS, 12-PETAL NOZZLES, PLUMES)
+      // -----------------------------------------------------------------------
+      const enginesGroup = new THREE.Group();
+      enginesGroup.name = 'EnginesGroup';
+      root.add(enginesGroup);
+
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const nac = new THREE.Group();
+        nac.name = `Nacelle_${S}`;
+        nac.position.set(side * 1.44, 0.24, 1.56);
+        enginesGroup.add(nac);
+
+        addCyl(nac, `Nacelle_Body_${S}`, 0.45, 0.48, 3.30, 16, mats.midGrey, [0, 0, -0.08], [Math.PI / 2, 0, 0]);
+        [-0.95, -0.10, 0.76].forEach((cz, idx) => {
+          addCyl(nac, `Nacelle_Collar_${S}_${idx}`, 0.51, 0.51, 0.20, 16, mats.armorDark, [0, 0, cz], [Math.PI / 2, 0, 0]);
+        });
+        addBox(nac, `Nacelle_QuantumConduit_${S}`, 0.08, 0.06, 2.20, mats.vk00Glow, [side * 0.46, 0.06, 0.12]);
+        addCyl(nac, `Nacelle_IntakeShroud_${S}`, 0.42, 0.47, 0.30, 16, mats.armorDark, [0, 0, -1.80], [Math.PI / 2, 0, 0]);
+        addCyl(nac, `Nacelle_IntakeDuct_${S}`, 0.35, 0.35, 0.12, 16, mats.recess, [0, 0, -1.91], [Math.PI / 2, 0, 0]);
+        addCyl(nac, `Nacelle_IntakeCone_${S}`, 0.02, 0.12, 0.26, 12, mats.chromeOleo, [0, 0, -1.86], [-Math.PI / 2, 0, 0]);
+
+        for (let b = 0; b < 8; b++) {
+          const ang = (b / 8) * Math.PI * 2;
+          addBox(nac, `Nacelle_FanBlade_${S}_${b}`, 0.04, 0.24, 0.02, mats.armorDark, [Math.cos(ang) * 0.15, Math.sin(ang) * 0.15, -1.88], [0.28, 0, ang]);
+        }
+
+        addCyl(nac, `Nacelle_NozzleRing_${S}`, 0.38, 0.38, 0.14, 16, mats.titanium, [0, 0, 1.66], [Math.PI / 2, 0, 0]);
+        for (let p = 0; p < 12; p++) {
+          const ang = (p / 12) * Math.PI * 2;
+          addBox(nac, `Nacelle_Petal_${S}_${p}`, 0.125, 0.032, 0.38, mats.titanium, [Math.cos(ang) * 0.305, Math.sin(ang) * 0.305, 1.94], [0, 0, ang + Math.PI / 2]);
+        }
+
+        addCyl(nac, `Nacelle_CoreGlow_${S}`, 0.26, 0.26, 0.08, 16, mats.engineGlow, [0, 0, 1.80], [Math.PI / 2, 0, 0]);
+        addCyl(nac, `EnginePlume_${S}`, 0.035, 0.27, 1.72, 14, mats.plumeMat, [0, 0, 2.74], [Math.PI / 2, 0, 0]);
+      });
+
+      // -----------------------------------------------------------------------
+      // 6. ARTICULATED VTOL THRUSTER PODS & 12x 6-DOF RCS THRUSTER QUADS
+      // -----------------------------------------------------------------------
+      const vtolGroup = new THREE.Group();
+      vtolGroup.name = 'VTOL_Thrusters';
+      vtolGroup.position.set(0, -0.14, 1.45);
+      root.add(vtolGroup);
+
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const pod = new THREE.Group();
+        pod.name = `VTOL_Pod_${S}`;
+        pod.position.set(side * 1.68, 0, 0);
+        vtolGroup.add(pod);
+
+        addCyl(pod, `VTOL_Trunnion_${S}`, 0.06, 0.06, 0.28, 10, mats.armorDark, [-side * 0.18, 0.08, 0], [0, 0, Math.PI / 2]);
+        addBox(pod, `VTOL_Cowling_${S}`, 0.44, 0.28, 0.72, mats.armorDark);
+        addBox(pod, `VTOL_Trim_${S}`, 0.42, 0.055, 0.18, mats.hazardYellow, [0, 0.03, -0.14]);
+        addCyl(pod, `VTOL_Nozzle_${S}`, 0.18, 0.19, 0.38, 14, mats.titanium, [0, 0, 0.42], [Math.PI / 2, 0, 0]);
+        addCyl(pod, `VTOL_CoreGlow_${S}`, 0.12, 0.12, 0.08, 12, mats.engineGlow, [0, 0, 0.46], [Math.PI / 2, 0, 0]);
+
+        const louver = new THREE.Group();
+        louver.name = `VTOL_Louver_${S}`;
+        louver.position.set(0, 0.13, -0.18);
+        pod.add(louver);
+        addBox(louver, `VTOL_LouverPlate_${S}`, 0.32, 0.025, 0.30, mats.gunmetal, [0, 0, 0.15]);
+
+        const vPlume = addCyl(pod, `VTOL_Plume_${S}`, 0.03, 0.14, 0.92, 10, mats.plumeMat, [0, 0, 0.95], [Math.PI / 2, 0, 0]);
+        vPlume.scale.set(0.001, 0.001, 0.001);
+      });
+
+      // 6-DOF RCS Maneuvering Thruster Quads
+      const rcsGroup = new THREE.Group();
+      rcsGroup.name = 'RCS_ThrustersGroup';
+      root.add(rcsGroup);
+      const rcsCoords = [
+        ['Nose_Port_Top', [-0.48, 0.14, -3.45]],
+        ['Nose_Stbd_Top', [0.48, 0.14, -3.45]],
+        ['Nose_Port_Bot', [-0.48, -0.22, -3.45]],
+        ['Nose_Stbd_Bot', [0.48, -0.22, -3.45]],
+        ['Wingtip_Port_Top', [-4.42, 0.18, 1.88]],
+        ['Wingtip_Stbd_Top', [4.42, 0.18, 1.88]],
+        ['Wingtip_Port_Bot', [-4.42, -0.14, 1.88]],
+        ['Wingtip_Stbd_Bot', [4.42, -0.14, 1.88]],
+        ['Aft_Port_Top', [-1.18, 0.72, 2.66]],
+        ['Aft_Stbd_Top', [1.18, 0.72, 2.66]],
+        ['Aft_Port_Bot', [-1.18, -0.28, 2.66]],
+        ['Aft_Stbd_Bot', [1.18, -0.28, 2.66]],
+      ];
+      rcsCoords.forEach(([tag, pos]) => {
+        const quad = new THREE.Group();
+        quad.name = `RCS_Quad_${tag}`;
+        quad.position.set(...pos);
+        rcsGroup.add(quad);
+        addBox(quad, `RCS_Block_${tag}`, 0.11, 0.09, 0.14, mats.gunmetal);
+        addCyl(quad, `RCS_Nozzle_${tag}`, 0.025, 0.036, 0.06, 8, mats.titanium, [0, 0.04, 0]);
+        addCyl(quad, `RCS_Glow_${tag}`, 0.018, 0.018, 0.02, 8, mats.cyanLed, [0, 0.065, 0]);
+      });
+
+      // -----------------------------------------------------------------------
+      // 7. TRICYCLE LANDING GEAR WITH DRAG BRACES, TAXI LIGHT & DOORS
+      // -----------------------------------------------------------------------
+      const gearGroup = new THREE.Group();
+      gearGroup.name = 'LandingGearGroup';
+      root.add(gearGroup);
+
+      const gearFront = new THREE.Group();
+      gearFront.name = 'LandingGear_Front';
+      gearFront.position.set(0, -0.44, -2.52);
+      gearGroup.add(gearFront);
+      addCyl(gearFront, 'GearFront_UpperStrut', 0.045, 0.045, 0.28, 10, mats.armorDark, [0, -0.14, 0]);
+      addCyl(gearFront, 'GearFront_DragBrace', 0.022, 0.022, 0.34, 8, mats.gunmetal, [0, -0.16, 0.14], [0.68, 0, 0]);
+      addCyl(gearFront, 'GearFront_OleoPiston', 0.028, 0.028, 0.24, 10, mats.chromeOleo, [0, -0.34, 0]);
+      addCyl(gearFront, 'GearFront_TaxiLight', 0.04, 0.03, 0.06, 10, mats.navWhite, [0, -0.24, -0.07], [Math.PI / 2, 0, 0]);
+      addBox(gearFront, 'GearFront_LandingSkid', 0.26, 0.075, 0.58, mats.armorDark, [0, -0.49, 0.04]);
+      addBox(gearFront, 'GearFront_SkidSole', 0.22, 0.03, 0.52, mats.gunmetal, [0, -0.515, 0.04]);
+
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const fDoor = new THREE.Group();
+        fDoor.name = `GearDoor_Front_${S}`;
+        fDoor.position.set(side * 0.22, -0.49, -2.18);
+        fDoor.rotation.set(0, 0, side * -1.42);
+        gearGroup.add(fDoor);
+        addBox(fDoor, `GearDoor_FrontMesh_${S}`, 0.21, 0.028, 0.94, mats.underbelly, [-side * 0.105, 0, 0]);
+
+        const rGear = new THREE.Group();
+        rGear.name = `LandingGear_Rear_${S}`;
+        rGear.position.set(side * 1.16, -0.40, 1.05);
+        gearGroup.add(rGear);
+        addCyl(rGear, `GearRear_UpperStrut_${S}`, 0.055, 0.055, 0.30, 10, mats.armorDark, [0, -0.15, 0]);
+        addCyl(rGear, `GearRear_DragBrace_${S}`, 0.025, 0.025, 0.38, 8, mats.gunmetal, [-side * 0.14, -0.16, 0], [0, 0, side * 0.65]);
+        addCyl(rGear, `GearRear_OleoPiston_${S}`, 0.034, 0.034, 0.26, 10, mats.chromeOleo, [0, -0.37, 0]);
+        addBox(rGear, `GearRear_Skid_${S}`, 0.30, 0.08, 0.74, mats.armorDark, [0, -0.525, 0.02]);
+        addBox(rGear, `GearRear_SkidSole_${S}`, 0.25, 0.03, 0.66, mats.gunmetal, [0, -0.55, 0.02]);
+
+        const rDoor = new THREE.Group();
+        rDoor.name = `GearDoor_Rear_${S}`;
+        rDoor.position.set(side * 0.58, -0.46, 1.05);
+        rDoor.rotation.set(0, 0, side * 1.42);
+        gearGroup.add(rDoor);
+        addBox(rDoor, `GearDoor_RearMesh_${S}`, 0.58, 0.03, 0.92, mats.underbelly, [side * 0.29, 0, 0]);
+      });
+
+      // -----------------------------------------------------------------------
+      // 8. WEAPONS (CHIN S3 MANTIS GATLING, S2 REPEATERS, 4x S2 MISSILES)
+      // -----------------------------------------------------------------------
+      const weaponsGroup = new THREE.Group();
+      weaponsGroup.name = 'WeaponsGroup';
+      root.add(weaponsGroup);
+
+      // Centerline Gimbaled S3 Mantis GT-220 Rotary Gatling
+      const chinGun = new THREE.Group();
+      chinGun.name = 'ChinGimbal_S3_Mantis';
+      chinGun.position.set(0, -0.36, -3.48);
+      weaponsGroup.add(chinGun);
+      addBox(chinGun, 'Mantis_GimbalMount', 0.22, 0.14, 0.44, mats.armorDark, [0, 0.08, 0.22]);
+      addBox(chinGun, 'Mantis_Receiver', 0.20, 0.18, 0.62, mats.gunmetal, [0, 0, 0.04]);
+      addBox(chinGun, 'Mantis_AmmoDrum', 0.24, 0.14, 0.28, mats.hazardYellow, [0, 0.02, 0.22]);
+      for (let b = 0; b < 6; b++) {
+        const ang = (b / 6) * Math.PI * 2;
+        addCyl(chinGun, `Mantis_Barrel_${b}`, 0.014, 0.014, 1.05, 8, mats.titanium, [Math.cos(ang) * 0.036, Math.sin(ang) * 0.036, -0.68], [Math.PI / 2, 0, 0]);
+      }
+      addCyl(chinGun, 'Mantis_MuzzleClamp', 0.062, 0.062, 0.08, 12, mats.armorDark, [0, 0, -1.04], [Math.PI / 2, 0, 0]);
+
+      const missilesForAnim = [];
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+
+        // S2 Nose Cheek Energy Repeater
+        const cannon = new THREE.Group();
+        cannon.name = `NoseRepeater_S2_${S}`;
+        cannon.position.set(side * 0.68, -0.22, -3.12);
+        weaponsGroup.add(cannon);
+        addBox(cannon, `Repeater_Receiver_${S}`, 0.19, 0.17, 0.58, mats.armorDark, [-side * 0.04, 0.02, 0.16]);
+        addBox(cannon, `Repeater_Coil_${S}`, 0.12, 0.08, 0.42, mats.cyanLed, [0, 0.02, -0.26]);
+        addCyl(cannon, `Repeater_Barrel_${S}`, 0.032, 0.038, 0.88, 10, mats.gunmetal, [0, 0, -0.48], [Math.PI / 2, 0, 0]);
+
+        // Missile Rack + 2x S2 Rattler Missiles
+        const rack = new THREE.Group();
+        rack.name = `MissileRack_${S}`;
+        rack.position.set(side * 2.44, -0.14, 1.38);
+        weaponsGroup.add(rack);
+        addBox(rack, `MissilePylon_${S}`, 0.08, 0.13, 0.58, mats.armorDark, [0, 0.08, 0]);
+        addBox(rack, `MissileCrossbar_${S}`, 0.42, 0.05, 0.18, mats.gunmetal);
+
+        [-1, 1].forEach((mSide, mIdx) => {
+          const mTag = `${S}${mIdx + 1}`;
+          const missile = new THREE.Group();
+          missile.name = `Missile_S2_${mTag}`;
+          missile.position.set(mSide * 0.15, -0.09, -0.06);
+          rack.add(missile);
+
+          addCyl(missile, `MissileBody_${mTag}`, 0.045, 0.045, 0.94, 10, mats.missileBody, [0, 0, 0], [Math.PI / 2, 0, 0]);
+          addCyl(missile, `MissileWarhead_${mTag}`, 0.006, 0.045, 0.25, 10, mats.missileHead, [0, 0, -0.59], [-Math.PI / 2, 0, 0]);
+          addBox(missile, `MissileAftFin_${mTag}_0`, 0.20, 0.012, 0.14, mats.armorDark, [0, 0, 0.36], [0, 0, Math.PI / 4]);
+          addBox(missile, `MissileAftFin_${mTag}_1`, 0.20, 0.012, 0.14, mats.armorDark, [0, 0, 0.36], [0, 0, -Math.PI / 4]);
+
+          const flame = addCyl(missile, `MissileFlame_S2_${mTag}`, 0.01, 0.065, 0.88, 8, mats.rocketFlame, [0, 0, 0.92], [Math.PI / 2, 0, 0]);
+          flame.scale.set(0.001, 0.001, 0.001);
+          missilesForAnim.push({ missile, flame });
+        });
+
+        // S3 Underwing Laser Cannon (CF-337 Panther Style)
+        const laser = new THREE.Group();
+        laser.name = `UnderwingLaser_S3_${S}`;
+        laser.position.set(side * 3.82, -0.14, 2.04);
+        weaponsGroup.add(laser);
+        addBox(laser, `LaserPylon_${S}`, 0.08, 0.16, 0.58, mats.armorDark, [0, 0.09, 0.05]);
+        addBox(laser, `LaserReceiver_${S}`, 0.26, 0.19, 0.82, mats.armorDark);
+        addBox(laser, `LaserCapacitor_${S}`, 0.23, 0.18, 0.48, mats.midGrey, [0, 0.01, -0.04]);
+        addBox(laser, `LaserRail_${S}_0`, 0.06, 0.04, 1.04, mats.gunmetal, [0, -0.044, -0.80]);
+        addBox(laser, `LaserRail_${S}_1`, 0.06, 0.04, 1.04, mats.gunmetal, [0, 0.044, -0.80]);
+        addCyl(laser, `LaserCoreBarrel_${S}`, 0.028, 0.028, 1.14, 8, mats.titanium, [0, 0, -0.86], [Math.PI / 2, 0, 0]);
+        addBox(laser, `LaserHeatGlow_${S}`, 0.09, 0.025, 0.56, mats.amberLed, [0, 0, -0.68]);
+      });
+
+      // -----------------------------------------------------------------------
+      // 9. PHYSICALIZED COMPONENT BAYS & ANIMATED ACCESS HATCHES
+      // -----------------------------------------------------------------------
+      const internalGroup = new THREE.Group();
+      internalGroup.name = 'InternalComponentsGroup';
+      root.add(internalGroup);
+
+      // Camera Anchor for Engineering Component Inspection
+      const engAnchor = new THREE.Object3D();
+      engAnchor.name = 'EngineeringAnchor';
+      engAnchor.position.set(0, 0.92, 1.48);
+      internalGroup.add(engAnchor);
+
+      // Animated Engineering Bay Hatches
+      const hatchL = new THREE.Group();
+      hatchL.name = 'ComponentBayHatch_L';
+      hatchL.position.set(-1.12, 0.58, 1.32);
+      internalGroup.add(hatchL);
+      addBox(hatchL, 'HatchPlate_L', 0.06, 0.64, 1.48, mats.hullSlate, [0, -0.32, 0]);
+      addBox(hatchL, 'HatchWarning_L', 0.07, 0.06, 1.32, mats.hazardYellow, [-0.01, -0.58, 0]);
+
+      const hatchR = new THREE.Group();
+      hatchR.name = 'ComponentBayHatch_R';
+      hatchR.position.set(1.12, 0.58, 1.32);
+      internalGroup.add(hatchR);
+      addBox(hatchR, 'HatchPlate_R', 0.06, 0.64, 1.48, mats.hullSlate, [0, -0.32, 0]);
+      addBox(hatchR, 'HatchWarning_R', 0.07, 0.06, 1.32, mats.hazardYellow, [0.01, -0.58, 0]);
+
+      const hatchDorsal = new THREE.Group();
+      hatchDorsal.name = 'ComponentBayHatch_Dorsal';
+      hatchDorsal.position.set(0, 0.84, 1.12);
+      internalGroup.add(hatchDorsal);
+      addBox(hatchDorsal, 'HatchPlate_Dorsal', 0.96, 0.06, 1.18, mats.midGrey, [0, 0, 0.58]);
+      addBox(hatchDorsal, 'HatchHandle_Dorsal', 0.34, 0.05, 0.08, mats.hazardYellow, [0, 0.04, 1.06]);
+
+      // Exterior Personal Weapon Rack Locker (Port Aft Cheek)
+      const wepRackDoor = new THREE.Group();
+      wepRackDoor.name = 'WeaponRackDoor_Port';
+      wepRackDoor.position.set(-1.26, 0.24, -0.26);
+      internalGroup.add(wepRackDoor);
+      addBox(wepRackDoor, 'WeaponRack_Panel', 0.04, 0.42, 0.54, mats.armorDark, [0, -0.21, 0]);
+      addBox(wepRackDoor, 'WeaponRack_RifleMock', 0.04, 0.09, 0.40, mats.gunmetal, [0.04, -0.20, 0]);
+      addBox(wepRackDoor, 'WeaponRack_StatusLED', 0.05, 0.03, 0.16, mats.cyanLed, [-0.01, -0.05, 0]);
+
+      // PowerPlant JS-300
+      const pp = new THREE.Group();
+      pp.name = 'PowerPlant_JS300';
+      pp.position.set(0, 0.26, 0.92);
+      internalGroup.add(pp);
+      addBox(pp, 'JS300_Chassis', 0.68, 0.48, 0.74, mats.modChassis);
+      addCyl(pp, 'JS300_Core', 0.17, 0.17, 0.78, 14, mats.js300Glow, [0, 0, 0], [Math.PI / 2, 0, 0]);
+      addBox(pp, 'JS300_CopperBus_L', 0.06, 0.32, 0.58, mats.copperCoil, [-0.36, 0, 0]);
+      addBox(pp, 'JS300_CopperBus_R', 0.06, 0.32, 0.58, mats.copperCoil, [0.36, 0, 0]);
+
+      // Shield Generator FR-66
+      const sg = new THREE.Group();
+      sg.name = 'ShieldGen_FR66';
+      sg.position.set(0, 0.28, 0.18);
+      internalGroup.add(sg);
+      addBox(sg, 'FR66_Base', 0.62, 0.24, 0.48, mats.modChassis);
+      addCyl(sg, 'FR66_Emitter_0', 0.09, 0.09, 0.36, 12, mats.fr66Glow, [-0.16, 0.15, 0]);
+      addCyl(sg, 'FR66_Emitter_1', 0.09, 0.09, 0.36, 12, mats.fr66Glow, [0.16, 0.15, 0]);
+
+      // Twin Snowblind Coolers
+      [-1, 1].forEach((side) => {
+        const S = side < 0 ? 'L' : 'R';
+        const cooler = new THREE.Group();
+        cooler.name = `Cooler_Snowblind_${S}`;
+        cooler.position.set(side * 0.66, 0.22, 1.32);
+        internalGroup.add(cooler);
+        addBox(cooler, `Snowblind_Chassis_${S}`, 0.30, 0.42, 0.72, mats.modChassis);
+        for (let f = 0; f < 5; f++) {
+          addBox(cooler, `Snowblind_Fin_${S}_${f}`, 0.33, 0.28, 0.04, mats.coolerGlow, [0, 0, -0.24 + f * 0.12]);
+        }
+      });
+
+      // Quantum Drive VK-00 with Rotating Magnetic Core
+      const qd = new THREE.Group();
+      qd.name = 'QuantumDrive_VK00';
+      qd.position.set(0, 0.28, 1.88);
+      internalGroup.add(qd);
+      addCyl(qd, 'VK00_Drum', 0.24, 0.24, 0.82, 14, mats.modChassis, [0, 0, 0], [Math.PI / 2, 0, 0]);
+      const vkRotor = new THREE.Group();
+      vkRotor.name = 'VK00_RotorCore';
+      qd.add(vkRotor);
+      addCyl(vkRotor, 'VK00_Coil_0', 0.33, 0.33, 0.075, 16, mats.vk00Glow, [0, 0, -0.18], [Math.PI / 2, 0, 0]);
+      addCyl(vkRotor, 'VK00_Coil_1', 0.33, 0.33, 0.075, 16, mats.vk00Glow, [0, 0, 0.18], [Math.PI / 2, 0, 0]);
+      addBox(vkRotor, 'VK00_FluxBar', 0.68, 0.05, 0.44, mats.copperCoil);
+
+      // Avionics P8-AR Blade Server
+      const av = new THREE.Group();
+      av.name = 'Avionics_P8AR';
+      av.position.set(0, 0.56, 0.45);
+      internalGroup.add(av);
+      addBox(av, 'P8AR_Rack', 0.48, 0.24, 0.52, mats.modChassis);
+      for (let b = 0; b < 3; b++) {
+        addBox(av, `P8AR_Blade_${b}`, 0.38, 0.036, 0.56, mats.p8arGlow, [0, -0.06 + b * 0.06, 0]);
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. QUANTUM SPOOL WAVEFIELD FX & GEODESIC BUBBLE SHIELD
+      // -----------------------------------------------------------------------
+      const quantumFxGroup = new THREE.Group();
+      quantumFxGroup.name = 'QuantumFXGroup';
+      root.add(quantumFxGroup);
+      [-1.4, 0.6, 2.2].forEach((zPos, i) => {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1 - i * 0.25, 0.045, 10, 36), mats.quantumRingMat);
+        ring.name = `QuantumRing_${i}`;
+        ring.position.set(0, 0.22, zPos);
+        ring.scale.set(0.001, 0.001, 0.001);
+        quantumFxGroup.add(ring);
+      });
+
+      const shieldGroup = new THREE.Group();
+      shieldGroup.name = 'BubbleShieldGroup';
+      root.add(shieldGroup);
+      const shieldMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), mats.shieldDome);
+      shieldMesh.name = 'Shield_Dome';
+      shieldMesh.position.set(0, 0.18, -0.35);
+      shieldMesh.scale.set(5.15, 1.92, 5.05);
+      shieldGroup.add(shieldMesh);
+
+      // -----------------------------------------------------------------------
+      // 7 STAR CITIZEN KEYFRAMED ANIMATION CLIPS
+      // -----------------------------------------------------------------------
+      const qId = new THREE.Quaternion();
+      const qFromE = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+
+      // Clip 1: CanopyAndLadder (2.2s)
+      const qCanopyOpen = qFromE(0.66, 0, 0);
+      const qLadderOut = qFromE(0, 0, -0.58);
+      const clipCanopy = new THREE.AnimationClip('CanopyAndLadder', 2.2, [
+        new THREE.QuaternionKeyframeTrack('CanopyPivot.quaternion', [0, 1.0, 2.2], [
+          qId.x, qId.y, qId.z, qId.w,
+          qCanopyOpen.x, qCanopyOpen.y, qCanopyOpen.z, qCanopyOpen.w,
+          qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.VectorKeyframeTrack('Canopy_HydroArm_L.scale', [0, 1.0, 2.2], [1, 1, 1, 1, 1.72, 1, 1, 1, 1]),
+        new THREE.VectorKeyframeTrack('Canopy_HydroArm_R.scale', [0, 1.0, 2.2], [1, 1, 1, 1, 1.72, 1, 1, 1, 1]),
+        new THREE.QuaternionKeyframeTrack('BoardingLadderPivot.quaternion', [0, 0.7, 1.4, 2.2], [
+          qId.x, qId.y, qId.z, qId.w,
+          qLadderOut.x, qLadderOut.y, qLadderOut.z, qLadderOut.w,
+          qLadderOut.x, qLadderOut.y, qLadderOut.z, qLadderOut.w,
+          qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.VectorKeyframeTrack('BoardingLadderExt.position', [0, 0.5, 1.1, 1.7, 2.2], [
+          0, 0, 0, 0, 0, 0, -0.22, -0.36, 0, 0, 0, 0, 0, 0, 0,
+        ]),
+      ]);
+
+      // Clip 2: LandingGearRetract (1.6s)
+      const qGearUpFront = qFromE(-1.46, 0, 0);
+      const qGearUpL = qFromE(0, 0, -1.46);
+      const qGearUpR = qFromE(0, 0, 1.46);
+      const qDoorOpenL = qFromE(0, 0, 1.42);
+      const qDoorOpenR = qFromE(0, 0, -1.42);
+      const clipGear = new THREE.AnimationClip('LandingGearRetract', 1.6, [
+        new THREE.QuaternionKeyframeTrack('LandingGear_Front.quaternion', [0, 0.8, 1.6], [
+          qId.x, qId.y, qId.z, qId.w, qGearUpFront.x, qGearUpFront.y, qGearUpFront.z, qGearUpFront.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('LandingGear_Rear_L.quaternion', [0, 0.8, 1.6], [
+          qId.x, qId.y, qId.z, qId.w, qGearUpL.x, qGearUpL.y, qGearUpL.z, qGearUpL.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('LandingGear_Rear_R.quaternion', [0, 0.8, 1.6], [
+          qId.x, qId.y, qId.z, qId.w, qGearUpR.x, qGearUpR.y, qGearUpR.z, qGearUpR.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('GearDoor_Front_L.quaternion', [0, 0.8, 1.6], [
+          qDoorOpenL.x, qDoorOpenL.y, qDoorOpenL.z, qDoorOpenL.w, qId.x, qId.y, qId.z, qId.w, qDoorOpenL.x, qDoorOpenL.y, qDoorOpenL.z, qDoorOpenL.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('GearDoor_Front_R.quaternion', [0, 0.8, 1.6], [
+          qDoorOpenR.x, qDoorOpenR.y, qDoorOpenR.z, qDoorOpenR.w, qId.x, qId.y, qId.z, qId.w, qDoorOpenR.x, qDoorOpenR.y, qDoorOpenR.z, qDoorOpenR.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('GearDoor_Rear_L.quaternion', [0, 0.8, 1.6], [
+          qDoorOpenR.x, qDoorOpenR.y, qDoorOpenR.z, qDoorOpenR.w, qId.x, qId.y, qId.z, qId.w, qDoorOpenR.x, qDoorOpenR.y, qDoorOpenR.z, qDoorOpenR.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('GearDoor_Rear_R.quaternion', [0, 0.8, 1.6], [
+          qDoorOpenL.x, qDoorOpenL.y, qDoorOpenL.z, qDoorOpenL.w, qId.x, qId.y, qId.z, qId.w, qDoorOpenL.x, qDoorOpenL.y, qDoorOpenL.z, qDoorOpenL.w,
+        ]),
+      ]);
+
+      // Clip 3: VTOL_Engage (1.4s)
+      const qVtolHover = qFromE(-Math.PI / 2, 0, 0);
+      const qLouverOpen = qFromE(0.68, 0, 0);
+      const qFlapDown = qFromE(0.45, 0, 0);
+      const clipVtol = new THREE.AnimationClip('VTOL_Engage', 1.4, [
+        new THREE.QuaternionKeyframeTrack('VTOL_Pod_L.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qVtolHover.x, qVtolHover.y, qVtolHover.z, qVtolHover.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('VTOL_Pod_R.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qVtolHover.x, qVtolHover.y, qVtolHover.z, qVtolHover.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('VTOL_Louver_L.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qLouverOpen.x, qLouverOpen.y, qLouverOpen.z, qLouverOpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('VTOL_Louver_R.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qLouverOpen.x, qLouverOpen.y, qLouverOpen.z, qLouverOpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.VectorKeyframeTrack('VTOL_Plume_L.scale', [0, 0.7, 1.4], [0.001, 0.001, 0.001, 1, 1, 1, 0.001, 0.001, 0.001]),
+        new THREE.VectorKeyframeTrack('VTOL_Plume_R.scale', [0, 0.7, 1.4], [0.001, 0.001, 0.001, 1, 1, 1, 0.001, 0.001, 0.001]),
+        new THREE.QuaternionKeyframeTrack('WingFlap_L.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qFlapDown.x, qFlapDown.y, qFlapDown.z, qFlapDown.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('WingFlap_R.quaternion', [0, 0.7, 1.4], [
+          qId.x, qId.y, qId.z, qId.w, qFlapDown.x, qFlapDown.y, qFlapDown.z, qFlapDown.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+      ]);
+
+      // Clip 4: ComponentBaysOpen (2.0s) — Physicalized Engineering Access
+      const qHatchLOpen = qFromE(0, 0, -1.55);
+      const qHatchROpen = qFromE(0, 0, 1.55);
+      const qHatchDorsalOpen = qFromE(-1.25, 0, 0);
+      const qWepRackOpen = qFromE(0, 0, -1.35);
+      const clipComponentBays = new THREE.AnimationClip('ComponentBaysOpen', 2.0, [
+        new THREE.QuaternionKeyframeTrack('ComponentBayHatch_L.quaternion', [0, 0.9, 2.0], [
+          qId.x, qId.y, qId.z, qId.w, qHatchLOpen.x, qHatchLOpen.y, qHatchLOpen.z, qHatchLOpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('ComponentBayHatch_R.quaternion', [0, 0.9, 2.0], [
+          qId.x, qId.y, qId.z, qId.w, qHatchROpen.x, qHatchROpen.y, qHatchROpen.z, qHatchROpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('ComponentBayHatch_Dorsal.quaternion', [0, 0.9, 2.0], [
+          qId.x, qId.y, qId.z, qId.w, qHatchDorsalOpen.x, qHatchDorsalOpen.y, qHatchDorsalOpen.z, qHatchDorsalOpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+        new THREE.QuaternionKeyframeTrack('WeaponRackDoor_Port.quaternion', [0, 0.9, 2.0], [
+          qId.x, qId.y, qId.z, qId.w, qWepRackOpen.x, qWepRackOpen.y, qWepRackOpen.z, qWepRackOpen.w, qId.x, qId.y, qId.z, qId.w,
+        ]),
+      ]);
+
+      // Clip 5: QuantumSpool (2.6s) — VK-00 Quantum Drive Spool & Wavefield
+      const qSpinMid = qFromE(0, 0, Math.PI);
+      const qSpinEnd = qFromE(0, 0, Math.PI * 1.999);
+      const clipQuantum = new THREE.AnimationClip('QuantumSpool', 2.6, [
+        new THREE.QuaternionKeyframeTrack('VK00_RotorCore.quaternion', [0, 1.3, 2.6], [
+          qId.x, qId.y, qId.z, qId.w, qSpinMid.x, qSpinMid.y, qSpinMid.z, qSpinMid.w, qSpinEnd.x, qSpinEnd.y, qSpinEnd.z, qSpinEnd.w,
+        ]),
+        new THREE.VectorKeyframeTrack('QuantumRing_0.scale', [0, 0.6, 1.5, 2.6], [0.001, 0.001, 0.001, 1.15, 1.15, 1.15, 1.45, 1.45, 1.45, 0.001, 0.001, 0.001]),
+        new THREE.VectorKeyframeTrack('QuantumRing_1.scale', [0, 0.9, 1.8, 2.6], [0.001, 0.001, 0.001, 1.25, 1.25, 1.25, 1.55, 1.55, 1.55, 0.001, 0.001, 0.001]),
+        new THREE.VectorKeyframeTrack('QuantumRing_2.scale', [0, 1.2, 2.1, 2.6], [0.001, 0.001, 0.001, 1.35, 1.35, 1.35, 1.65, 1.65, 1.65, 0.001, 0.001, 0.001]),
+        new THREE.VectorKeyframeTrack('EnginePlume_L.scale', [0, 1.3, 2.6], [1, 1, 1, 1.45, 2.2, 1.45, 1, 1, 1]),
+        new THREE.VectorKeyframeTrack('EnginePlume_R.scale', [0, 1.3, 2.6], [1, 1, 1, 1.45, 2.2, 1.45, 1, 1, 1]),
+      ]);
+
+      // Clip 6: RocketsLaunch (2.4s) + Dorsal Airbrake Cycle
+      const rocketTracks = [];
+      missilesForAnim.forEach(({ missile, flame }, i) => {
+        const delay = i * 0.25;
+        const p0 = missile.position.toArray();
+        rocketTracks.push(
+          new THREE.VectorKeyframeTrack(
+            `${missile.name}.position`,
+            [0, delay, delay + 1.1, 2.4],
+            [...p0, ...p0, p0[0], p0[1] - 0.15, p0[2] - 14.5, ...p0]
+          ),
+          new THREE.VectorKeyframeTrack(
+            `${flame.name}.scale`,
+            [0, delay, delay + 0.1, delay + 1.1, 2.4],
+            [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 1, 1, 1, 1, 1, 1, 0.001, 0.001, 0.001]
+          )
+        );
+      });
+      const qBrakeUp = qFromE(0.88, 0, 0);
+      rocketTracks.push(
+        new THREE.QuaternionKeyframeTrack('Airbrake_Dorsal.quaternion', [0, 1.2, 2.4], [
+          qId.x, qId.y, qId.z, qId.w, qBrakeUp.x, qBrakeUp.y, qBrakeUp.z, qBrakeUp.w, qId.x, qId.y, qId.z, qId.w,
+        ])
+      );
+      const clipRockets = new THREE.AnimationClip('RocketsLaunch', 2.4, rocketTracks);
+
+      // Clip 7: ShieldPulse (1.8s)
+      const clipShield = new THREE.AnimationClip('ShieldPulse', 1.8, [
+        new THREE.VectorKeyframeTrack(
+          'Shield_Dome.scale',
+          [0, 0.9, 1.8],
+          [5.15, 1.92, 5.05, 5.42, 2.08, 5.32, 5.15, 1.92, 5.05]
+        ),
+      ]);
+
+      return {
+        scene: root,
+        animations: [clipCanopy, clipGear, clipVtol, clipComponentBays, clipQuantum, clipRockets, clipShield],
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // STANDALONE .GLTF JSON-BOUNDS SYNTHETIC BUFFER FALLBACK
+    // When valkyrie_mk1.gltf is opened without buffer.bin, synthesizes a valid
+    // binary buffer with bounding-box geometry for every mesh accessor so all
+    // 350 nodes, 34 PBR materials, anchors, and 5 animations load cleanly.
+    // -------------------------------------------------------------------------
+    function synthesizeFallbackBufferForGltf(gltfJson) {
+      const accessors = gltfJson.accessors || [];
+      const bufferViews = gltfJson.bufferViews || [];
+      const meshes = gltfJson.meshes || [];
+      const animations = gltfJson.animations || [];
+
+      const compBytes = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+      const typeComps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+
+      // Calculate minimum required total byte size across buffers & bufferViews
+      let totalSize = (gltfJson.buffers && gltfJson.buffers[0]?.byteLength) || 0;
+      bufferViews.forEach((bv) => {
+        const end = (bv.byteOffset || 0) + (bv.byteLength || 0);
+        if (end > totalSize) totalSize = end;
+      });
+      if (totalSize <= 0) totalSize = 65536;
+
+      const arrayBuf = new ArrayBuffer(totalSize);
+      const dataView = new DataView(arrayBuf);
+
+      // Helper to write a single value into an accessor slot
+      const writeAccessorElement = (acc, elemIdx, values) => {
+        const bv = bufferViews[acc.bufferView];
+        if (!bv) return;
+        const cSize = compBytes[acc.componentType] || 4;
+        const nComp = typeComps[acc.type] || 1;
+        const stride = bv.byteStride || cSize * nComp;
+        const base = (bv.byteOffset || 0) + (acc.byteOffset || 0) + elemIdx * stride;
+        if (base + cSize * nComp > totalSize) return;
+
+        for (let c = 0; c < nComp; c++) {
+          const val = values[c] ?? 0;
+          const off = base + c * cSize;
+          if (acc.componentType === 5126) dataView.setFloat32(off, val, true);
+          else if (acc.componentType === 5123) dataView.setUint16(off, val, true);
+          else if (acc.componentType === 5125) dataView.setUint32(off, val, true);
+          else if (acc.componentType === 5121) dataView.setUint8(off, val);
+        }
+      };
+
+      // 1. Populate valid monotonic time keys & identity transforms for animations
+      animations.forEach((anim) => {
+        (anim.samplers || []).forEach((sampler) => {
+          const inAcc = accessors[sampler.input];
+          const outAcc = accessors[sampler.output];
+          if (inAcc && inAcc.count > 0) {
+            const tMin = inAcc.min?.[0] ?? 0;
+            const tMax = inAcc.max?.[0] ?? 1;
+            for (let i = 0; i < inAcc.count; i++) {
+              const alpha = inAcc.count > 1 ? i / (inAcc.count - 1) : 0;
+              writeAccessorElement(inAcc, i, [tMin + (tMax - tMin) * alpha]);
+            }
+          }
+          if (outAcc && outAcc.count > 0) {
+            const ident = outAcc.type === 'VEC4' ? [0, 0, 0, 1] : outAcc.type === 'VEC3' ? [0, 0, 0] : [1];
+            for (let i = 0; i < outAcc.count; i++) {
+              writeAccessorElement(outAcc, i, ident);
+            }
+          }
+        });
+      });
+
+      // 2. Populate bounding-box triangles for every mesh primitive
+      // 36 vertices of a unit box [-0.5..0.5]
+      const boxVerts = [
+        // +Z
+        [-0.5,-0.5, 0.5], [ 0.5,-0.5, 0.5], [ 0.5, 0.5, 0.5], [-0.5,-0.5, 0.5], [ 0.5, 0.5, 0.5], [-0.5, 0.5, 0.5],
+        // -Z
+        [ 0.5,-0.5,-0.5], [-0.5,-0.5,-0.5], [-0.5, 0.5,-0.5], [ 0.5,-0.5,-0.5], [-0.5, 0.5,-0.5], [ 0.5, 0.5,-0.5],
+        // +X
+        [ 0.5,-0.5, 0.5], [ 0.5,-0.5,-0.5], [ 0.5, 0.5,-0.5], [ 0.5,-0.5, 0.5], [ 0.5, 0.5,-0.5], [ 0.5, 0.5, 0.5],
+        // -X
+        [-0.5,-0.5,-0.5], [-0.5,-0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5,-0.5,-0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5,-0.5],
+        // +Y
+        [-0.5, 0.5, 0.5], [ 0.5, 0.5, 0.5], [ 0.5, 0.5,-0.5], [-0.5, 0.5, 0.5], [ 0.5, 0.5,-0.5], [-0.5, 0.5,-0.5],
+        // -Y
+        [-0.5,-0.5,-0.5], [ 0.5,-0.5,-0.5], [ 0.5,-0.5, 0.5], [-0.5,-0.5,-0.5], [ 0.5,-0.5, 0.5], [-0.5,-0.5, 0.5],
+      ];
+      const boxNorms = [
+        [0,0,1],[0,0,1],[0,0,1],[0,0,1],[0,0,1],[0,0,1],
+        [0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],
+        [1,0,0],[1,0,0],[1,0,0],[1,0,0],[1,0,0],[1,0,0],
+        [-1,0,0],[-1,0,0],[-1,0,0],[-1,0,0],[-1,0,0],[-1,0,0],
+        [0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],
+        [0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0],
+      ];
+
+      meshes.forEach((mesh) => {
+        (mesh.primitives || []).forEach((prim) => {
+          const posAcc = accessors[prim.attributes?.POSITION];
+          const normAcc = prim.attributes?.NORMAL !== undefined ? accessors[prim.attributes.NORMAL] : null;
+          const idxAcc = prim.indices !== undefined ? accessors[prim.indices] : null;
+
+          if (!posAcc || !posAcc.min || !posAcc.max) return;
+          const [minX, minY, minZ] = posAcc.min;
+          const [maxX, maxY, maxZ] = posAcc.max;
+          const cx = (minX + maxX) * 0.5;
+          const cy = (minY + maxY) * 0.5;
+          const cz = (minZ + maxZ) * 0.5;
+          const sx = Math.max(maxX - minX, 0.002);
+          const sy = Math.max(maxY - minY, 0.002);
+          const sz = Math.max(maxZ - minZ, 0.002);
+
+          const vLimit = Math.min(posAcc.count, 36);
+          for (let v = 0; v < vLimit; v++) {
+            const bv = boxVerts[v];
+            writeAccessorElement(posAcc, v, [cx + bv[0] * sx, cy + bv[1] * sy, cz + bv[2] * sz]);
+            if (normAcc && v < normAcc.count) {
+              writeAccessorElement(normAcc, v, boxNorms[v]);
+            }
+          }
+          // Collapse any remaining vertices to degenerate point so no stray rays appear
+          for (let v = vLimit; v < posAcc.count; v++) {
+            writeAccessorElement(posAcc, v, [cx, cy, cz]);
+          }
+
+          if (idxAcc) {
+            const idxLimit = Math.min(idxAcc.count, vLimit);
+            for (let k = 0; k < idxLimit; k++) {
+              writeAccessorElement(idxAcc, k, [k]);
+            }
+            for (let k = idxLimit; k < idxAcc.count; k++) {
+              writeAccessorElement(idxAcc, k, [0]);
+            }
+          }
+        });
+      });
+
+      const blob = new Blob([arrayBuf], { type: 'application/octet-stream' });
+      const blobUrl = URL.createObjectURL(blob);
+      state.activeBlobUrls.push(blobUrl);
+      return blobUrl;
+    }
+
+    // -------------------------------------------------------------------------
+    // SCENE INGESTION, INDEXING & METADATA EXTRACTION
+    // -------------------------------------------------------------------------
+    function revokeBlobUrls() {
+      state.activeBlobUrls.forEach((url) => URL.revokeObjectURL(url));
+      state.activeBlobUrls = [];
+    }
+
+    function clearHelpers() {
+      if (state.bboxHelper) {
+        scene.remove(state.bboxHelper);
+        state.bboxHelper.dispose?.();
+        state.bboxHelper = null;
+      }
+      state.normalsHelpers.forEach((h) => {
+        scene.remove(h);
+        h.dispose?.();
+      });
+      state.normalsHelpers = [];
+    }
+
+    function forceImmediateRender() {
+      if (!renderer) return;
+      const w = Math.max(container.clientWidth, 1);
+      const h = Math.max(container.clientHeight, 1);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.render(scene, camera);
+    }
+
+    function loadAssetIntoViewport(rootObject, animations = [], assetName = 'Loaded_Asset', modeLabel = 'GLTF 2.0', modeVariant = 'cyan') {
+      try {
+        if (state.rootObject) {
+          scene.remove(state.rootObject);
+        }
+        if (state.mixer) {
+          state.mixer.stopAllAction();
+          state.mixer = null;
+        }
+        clearHelpers();
+
+        state.assetName = assetName;
+        state.rootObject = rootObject;
+        state.clips = animations || [];
+        state.nodeList = [];
+        state.nodeIndexMap.clear();
+        state.animatedNodes.clear();
+        state.anchorNodes.clear();
+        state.materials = [];
+        state.highlightedMaterial = null;
+
+        document.getElementById('assetTitleBadge').textContent = assetName;
+        setAssetModeBadge(modeLabel, modeVariant);
+
+        scene.add(rootObject);
+        rootObject.updateMatrixWorld(true);
+
+        const matSet = new Set();
+        let meshCount = 0;
+        let totalTris = 0;
+        let totalVerts = 0;
+
+        rootObject.traverse((obj) => {
+          if (obj.userData?.__isGizmo) return;
+          const idx = state.nodeList.length;
+          state.nodeList.push(obj);
+          state.nodeIndexMap.set(obj, idx);
+
+          if (
+            obj.name === 'PilotEyeAnchor' ||
+            obj.name.startsWith('MFD_Slot_') ||
+            obj.name.toLowerCase().includes('anchor')
+          ) {
+            state.anchorNodes.set(obj.name, obj);
+          }
+
+          const gizmo = new THREE.AxesHelper(0.18);
+          gizmo.visible = state.showPivots;
+          gizmo.userData.__isGizmo = true;
+          obj.add(gizmo);
+
+          if (obj.isMesh) {
+            meshCount++;
+            const geom = obj.geometry;
+            if (geom) {
+              const posAttr = geom.attributes.position;
+              if (posAttr) totalVerts += posAttr.count;
+              if (geom.index) {
+                totalTris += Math.floor(geom.index.count / 3);
+              } else if (posAttr) {
+                totalTris += Math.floor(posAttr.count / 3);
+              }
+            }
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((m) => {
+              if (m) {
+                matSet.add(m);
+                m.wireframe = state.showWireframe;
+                if (
+                  obj.name.includes('BubbleShield') ||
+                  obj.name.includes('Shield_Dome') ||
+                  (m.name && m.name.includes('BubbleShield'))
+                ) {
+                  obj.visible = state.showShield;
+                }
+              }
+            });
+          }
+        });
+
+        state.materials = Array.from(matSet);
+
+        // Map AnimationClip target bindings
+        state.clips.forEach((clip) => {
+          clip.tracks.forEach((track) => {
+            const dotIdx = track.name.lastIndexOf('.');
+            const nodeName = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
+            const targetObj = rootObject.getObjectByName(nodeName);
+            if (targetObj) {
+              state.animatedNodes.add(targetObj);
+            }
+          });
+        });
+
+        if (state.clips.length > 0) {
+          state.mixer = new THREE.AnimationMixer(rootObject);
+          state.activeClipIndex = 0;
+          selectAnimationClip(0, true);
+        } else {
+          updateAnimationUI();
+        }
+
+        const box = new THREE.Box3().setFromObject(rootObject);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+
+        document.getElementById('hdrNodes').textContent = state.nodeList.length;
+        document.getElementById('hdrMeshes').textContent = meshCount;
+        document.getElementById('hdrTris').textContent = totalTris.toLocaleString();
+        document.getElementById('hdrAnims').textContent = state.clips.length;
+
+        document.getElementById('statTris').textContent = totalTris.toLocaleString();
+        document.getElementById('statVerts').textContent = totalVerts.toLocaleString();
+        document.getElementById('statDraws').textContent = meshCount;
+        document.getElementById('statNodesMeshes').textContent = `${state.nodeList.length} / ${meshCount}`;
+        document.getElementById('statDimensions').textContent =
+          `${size.x.toFixed(2)}m × ${size.y.toFixed(2)}m × ${size.z.toFixed(2)}m`;
+
+        if (isFinite(box.min.y)) {
+          gridHelper.position.y = Math.min(-0.01, box.min.y - 0.01);
+          axesHelper.position.set(box.min.x - 0.6, gridHelper.position.y + 0.01, box.min.z - 0.6);
+        }
+
+        rebuildDynamicAnchorButtons();
+        renderHierarchyTree();
+        renderMaterialsList();
+        analyzeStaticMergeOpportunities();
+
+        const initialSelect = rootObject.children.find((c) => !c.userData?.__isGizmo) || rootObject;
+        selectNode(initialSelect);
+        setCameraPreset('exterior');
+
+        if (state.showNormals) rebuildNormalsHelpers();
+        forceImmediateRender();
+      } catch (err) {
+        showDiagnosticError('Scene Ingestion Error', err);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // THREE-MODE FILE INGESTION (.ZIP, .GLB/.GLTF+.BIN, STANDALONE .GLTF)
+    // -------------------------------------------------------------------------
+    async function handleFileList(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      revokeBlobUrls();
+
+      // Workflow 1: .ZIP Archive (in-memory JSZip unpack + URLModifier)
+      const zipFile = files.find((f) => f.name.toLowerCase().endsWith('.zip'));
+      if (zipFile) {
+        try {
+          showToast(`Unpacking ${zipFile.name}...`);
+          const zip = await JSZip.loadAsync(zipFile);
+          const urlMap = new Map();
+          let rootEntryPath = null;
+
+          const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+          for (const entry of entries) {
+            const lower = entry.name.toLowerCase();
+            if (lower.startsWith('__macosx')) continue;
+            const blob = await entry.async('blob');
+            const blobUrl = URL.createObjectURL(blob);
+            state.activeBlobUrls.push(blobUrl);
+
+            const normalized = entry.name.replace(/\\/g, '/');
+            const baseName = normalized.split('/').pop();
+            urlMap.set(normalized, blobUrl);
+            urlMap.set(baseName, blobUrl);
+
+            if ((lower.endsWith('.gltf') || lower.endsWith('.glb')) && !rootEntryPath) {
+              rootEntryPath = normalized;
+            }
+          }
+
+          if (!rootEntryPath) {
+            showDiagnosticError('No .gltf or .glb file was found inside the ZIP archive.');
+            return;
+          }
+
+          const manager = new THREE.LoadingManager();
+          manager.setURLModifier((url) => {
+            if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+            const clean = decodeURIComponent(url).replace(/^\.\//, '').replace(/\\/g, '/');
+            const base = clean.split('/').pop();
+            return urlMap.get(clean) || urlMap.get(base) || url;
+          });
+
+          const loader = new GLTFLoader(manager);
+          const rootBlobUrl = urlMap.get(rootEntryPath);
+          loader.load(
+            rootBlobUrl,
+            (gltf) => {
+              const cleanTitle = rootEntryPath.split('/').pop();
+              loadAssetIntoViewport(
+                gltf.scene,
+                gltf.animations,
+                `${zipFile.name} → ${cleanTitle}`,
+                'ZIP ARCHIVE',
+                'emerald'
+              );
+              showToast(`Loaded ${cleanTitle} (${gltf.animations.length} animations)`);
+            },
+            undefined,
+            (err) => showDiagnosticError('glTF Parse Error inside ZIP', err)
+          );
+          return;
+        } catch (err) {
+          showDiagnosticError('ZIP Unpack Error', err);
+          return;
+        }
+      }
+
+      // Workflow 2 & 3: Direct .glb or .gltf (+ optional .bin / textures)
+      const urlMap = new Map();
+      let mainAssetFile = null;
+      let parsedGltfJson = null;
+      let fallbackBinBlobUrl = null;
+
+      for (const file of files) {
+        const lower = file.name.toLowerCase();
+        const blobUrl = URL.createObjectURL(file);
+        state.activeBlobUrls.push(blobUrl);
+        urlMap.set(file.name, blobUrl);
+
+        if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+          mainAssetFile = file;
+        }
+      }
+
+      if (!mainAssetFile) {
+        showToast('Please select a .zip, .glb, or .gltf file.');
+        return;
+      }
+
+      const isStandaloneJsonGltf = mainAssetFile.name.toLowerCase().endsWith('.gltf');
+      if (isStandaloneJsonGltf) {
+        try {
+          const text = await mainAssetFile.text();
+          parsedGltfJson = JSON.parse(text);
+        } catch (jsonErr) {
+          showDiagnosticError('Invalid glTF JSON syntax', jsonErr);
+          return;
+        }
+      }
+
+      let usedJsonBoundsFallback = false;
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier((url) => {
+        if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+        const clean = decodeURIComponent(url).replace(/^\.\//, '').replace(/\\/g, '/');
+        const base = clean.split('/').pop();
+        if (urlMap.has(clean)) return urlMap.get(clean);
+        if (urlMap.has(base)) return urlMap.get(base);
+
+        // Workflow 3: Intercept missing .bin when .gltf is opened alone
+        if (base.toLowerCase().endsWith('.bin') && parsedGltfJson) {
+          usedJsonBoundsFallback = true;
+          if (!fallbackBinBlobUrl) {
+            fallbackBinBlobUrl = synthesizeFallbackBufferForGltf(parsedGltfJson);
+          }
+          return fallbackBinBlobUrl;
+        }
+        return url;
+      });
+
+      const loader = new GLTFLoader(manager);
+      loader.load(
+        urlMap.get(mainAssetFile.name),
+        (gltf) => {
+          if (usedJsonBoundsFallback) {
+            loadAssetIntoViewport(
+              gltf.scene,
+              gltf.animations,
+              mainAssetFile.name,
+              'JSON-BOUNDS FALLBACK',
+              'amber'
+            );
+            showToast('Opened .gltf without buffer.bin — synthesized JSON accessor bounds');
+          } else {
+            loadAssetIntoViewport(
+              gltf.scene,
+              gltf.animations,
+              mainAssetFile.name,
+              mainAssetFile.name.toLowerCase().endsWith('.glb') ? 'BINARY .GLB' : 'FULL .GLTF + .BIN',
+              'emerald'
+            );
+            showToast(`Loaded ${mainAssetFile.name}`);
+          }
+        },
+        undefined,
+        (err) => showDiagnosticError(`Failed to load ${mainAssetFile.name}`, err)
+      );
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      handleFileList(e.target.files);
+      e.target.value = '';
+    });
+
+    const dropOverlay = document.getElementById('dropOverlay');
+    let dragDepth = 0;
+
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth++;
+      dropOverlay.classList.remove('opacity-0');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.add('opacity-0');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.add('opacity-0');
+      if (e.dataTransfer?.files?.length) {
+        handleFileList(e.dataTransfer.files);
+      }
+    });
+
+    document.getElementById('btnLoadDemo').addEventListener('click', () => {
+      revokeBlobUrls();
+      const demo = buildDemoValkyrie();
+      loadAssetIntoViewport(demo.scene, demo.animations, 'valkyrie_mk2_sc_spec.procedural', 'PROCEDURAL', 'cyan');
+      showToast('Reset to Valkyrie MK-II Star Citizen Spec rig');
+    });
+
+    // -------------------------------------------------------------------------
+    // CAMERA PRESETS & DYNAMIC COCKPIT ANCHOR SNAPS
+    // -------------------------------------------------------------------------
+    function rebuildDynamicAnchorButtons() {
+      const bar = document.getElementById('dynamicAnchorButtons');
+      bar.innerHTML = '';
+      if (state.anchorNodes.size === 0) return;
+
+      const order = ['PilotEyeAnchor', 'MFD_Slot_C', 'MFD_Slot_L', 'MFD_Slot_R', 'EngineeringAnchor'];
+      const sortedNames = Array.from(state.anchorNodes.keys()).sort((a, b) => {
+        const ia = order.indexOf(a);
+        const ib = order.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+
+      sortedNames.forEach((name) => {
+        const shortLabel = name
+          .replace('PilotEyeAnchor', 'Pilot Eye')
+          .replace('EngineeringAnchor', 'Eng Bay')
+          .replace('MFD_Slot_', 'MFD ');
+        const btn = document.createElement('button');
+        btn.className =
+          'cam-btn px-2 py-1 rounded-lg text-[11px] font-mono text-emerald-300 hover:bg-emerald-500/20 transition';
+        btn.textContent = shortLabel;
+        btn.dataset.anchor = name;
+        btn.addEventListener('click', () => snapToAnchor(name));
+        bar.appendChild(btn);
+      });
+    }
+
+    function highlightCameraBtn(activeEl) {
+      document.querySelectorAll('.cam-btn').forEach((b) => {
+        b.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border', 'border-cyan-400/40');
+      });
+      if (activeEl) {
+        activeEl.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border', 'border-cyan-400/40');
+      }
+    }
+
+    function setCameraPreset(preset) {
+      if (!state.rootObject) return;
+      const box = new THREE.Box3().setFromObject(state.rootObject);
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+      const maxDim = Math.max(size.x, size.y, size.z, 2.0);
+      const dist = maxDim * 1.25;
+
+      camera.near = 0.1;
+      camera.updateProjectionMatrix();
+      controls.target.copy(center);
+
+      if (preset === 'exterior') {
+        camera.position.set(center.x + dist * 0.72, center.y + dist * 0.36, center.z - dist * 0.85);
+      } else if (preset === 'front') {
+        camera.position.set(center.x, center.y + size.y * 0.12, center.z - dist * 1.15);
+      } else if (preset === 'side') {
+        camera.position.set(center.x - dist * 1.15, center.y + size.y * 0.12, center.z);
+      } else if (preset === 'top') {
+        camera.position.set(center.x, center.y + dist * 1.35, center.z + 0.01);
+      }
+
+      controls.update();
+      const btn = document.querySelector(`.cam-btn[data-cam="${preset}"]`);
+      highlightCameraBtn(btn);
+      forceImmediateRender();
+    }
+
+    function snapToAnchor(anchorName) {
+      const anchor = state.anchorNodes.get(anchorName);
+      if (!anchor || !state.rootObject) return;
+
+      state.rootObject.updateMatrixWorld(true);
+      const worldPos = new THREE.Vector3();
+      const worldQuat = new THREE.Quaternion();
+      anchor.getWorldPosition(worldPos);
+      anchor.getWorldQuaternion(worldQuat);
+
+      camera.near = 0.02;
+      camera.updateProjectionMatrix();
+
+      if (anchorName === 'PilotEyeAnchor') {
+        camera.position.copy(worldPos);
+        const forward = new THREE.Vector3(0, -0.14, -1).applyQuaternion(worldQuat);
+        controls.target.copy(worldPos).addScaledVector(forward, 1.2);
+      } else if (anchorName === 'EngineeringAnchor') {
+        camera.position.copy(worldPos).add(new THREE.Vector3(2.1, 1.35, 1.6));
+        controls.target.copy(worldPos).add(new THREE.Vector3(0, -0.55, 0));
+      } else if (anchorName.startsWith('MFD_Slot_')) {
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(worldQuat);
+        camera.position.copy(worldPos).addScaledVector(normal, 0.36);
+        controls.target.copy(worldPos);
+      } else {
+        camera.position.copy(worldPos).add(new THREE.Vector3(0, 0.25, 0.6));
+        controls.target.copy(worldPos);
+      }
+
+      controls.update();
+      selectNode(anchor);
+      const btn = document.querySelector(`.cam-btn[data-anchor="${anchorName}"]`);
+      highlightCameraBtn(btn);
+      showToast(`Camera snapped to ${anchorName}`);
+      forceImmediateRender();
+    }
+
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    // -------------------------------------------------------------------------
+    // HIERARCHY TREE & SELECTED NODE INSPECTOR
+    // -------------------------------------------------------------------------
+    function renderHierarchyTree() {
+      const containerEl = document.getElementById('sceneTree');
+      containerEl.innerHTML = '';
+      if (!state.rootObject) return;
+
+      const filterText = document.getElementById('nodeSearch').value.trim().toLowerCase();
+
+      function nodeMatchesFilter(obj) {
+        if (!filterText) return true;
+        const idx = state.nodeIndexMap.get(obj);
+        if ((obj.name || '').toLowerCase().includes(filterText) || String(idx) === filterText) {
+          return true;
+        }
+        return obj.children.some((c) => !c.userData?.__isGizmo && nodeMatchesFilter(c));
+      }
+
+      function buildBranch(obj, depth) {
+        if (obj.userData?.__isGizmo) return null;
+        if (!nodeMatchesFilter(obj)) return null;
+
+        const idx = state.nodeIndexMap.get(obj);
+        const visibleChildren = obj.children.filter((c) => !c.userData?.__isGizmo);
+        const hasChildren = visibleChildren.length > 0;
+        const isAnimated = state.animatedNodes.has(obj);
+        const isAnchor = state.anchorNodes.has(obj.name);
+
+        const wrapper = document.createElement('div');
+        const row = document.createElement('div');
+        row.dataset.nodeIdx = idx;
+        row.className =
+          'tree-row flex items-center gap-1.5 py-1 px-1.5 rounded-lg cursor-pointer hover:bg-elevated/90 transition text-slate-300';
+        if (state.selectedNode === obj) {
+          row.classList.add('bg-cyan-500/20', 'text-white', 'ring-1', 'ring-cyan-400/40');
+        }
+        row.style.paddingLeft = `${depth * 11 + 6}px`;
+
+        const caret = document.createElement('span');
+        caret.className = 'w-4 text-center text-[11px] text-slate-500 shrink-0';
+        caret.textContent = hasChildren ? '▾' : '·';
+        row.appendChild(caret);
+
+        const idxSpan = document.createElement('span');
+        idxSpan.className = 'text-[10px] text-slate-500 shrink-0';
+        idxSpan.textContent = `${idx}:`;
+        row.appendChild(idxSpan);
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'truncate flex-1';
+        nameSpan.textContent = obj.name || `<Node_${idx}>`;
+        if (!obj.visible) nameSpan.classList.add('line-through', 'opacity-50');
+        row.appendChild(nameSpan);
+
+        if (obj.isMesh) {
+          const b = document.createElement('span');
+          b.className = 'px-1 rounded bg-sky-500/15 text-sky-400 text-[9px] shrink-0';
+          b.textContent = 'MESH';
+          row.appendChild(b);
+        }
+        if (isAnimated) {
+          const b = document.createElement('span');
+          b.className = 'px-1 rounded bg-amber-500/15 text-amber-400 text-[9px] shrink-0';
+          b.textContent = 'ANIM';
+          row.appendChild(b);
+        }
+        if (isAnchor) {
+          const b = document.createElement('span');
+          b.className = 'px-1 rounded bg-emerald-500/15 text-emerald-400 text-[9px] shrink-0';
+          b.textContent = 'ANCHOR';
+          row.appendChild(b);
+        }
+        if (hasChildren) {
+          const cCount = document.createElement('span');
+          cCount.className = 'text-[10px] text-slate-500 shrink-0';
+          cCount.textContent = `(${visibleChildren.length})`;
+          row.appendChild(cCount);
+        }
+
+        const childContainer = document.createElement('div');
+        childContainer.className = 'tree-children';
+
+        if (hasChildren) {
+          caret.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const collapsed = childContainer.classList.toggle('hidden');
+            caret.textContent = collapsed ? '▸' : '▾';
+          });
+        }
+
+        row.addEventListener('click', () => selectNode(obj));
+
+        wrapper.appendChild(row);
+        if (hasChildren) {
+          visibleChildren.forEach((child) => {
+            const childEl = buildBranch(child, depth + 1);
+            if (childEl) childContainer.appendChild(childEl);
+          });
+          wrapper.appendChild(childContainer);
+        }
+
+        return wrapper;
+      }
+
+      const treeDom = buildBranch(state.rootObject, 0);
+      if (treeDom) containerEl.appendChild(treeDom);
+    }
+
+    function selectNode(obj) {
+      if (!obj) return;
+      state.selectedNode = obj;
+      const idx = state.nodeIndexMap.get(obj) ?? 0;
+
+      document.querySelectorAll('.tree-row').forEach((r) => {
+        r.classList.remove('bg-cyan-500/20', 'text-white', 'ring-1', 'ring-cyan-400/40');
+        if (Number(r.dataset.nodeIdx) === idx) {
+          r.classList.add('bg-cyan-500/20', 'text-white', 'ring-1', 'ring-cyan-400/40');
+        }
+      });
+
+      if (state.bboxHelper) {
+        scene.remove(state.bboxHelper);
+        state.bboxHelper.dispose?.();
+        state.bboxHelper = null;
+      }
+      if (state.showBBox) {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        if (!box.isEmpty()) {
+          state.bboxHelper = new THREE.Box3Helper(box, 0x38bdf8);
+          scene.add(state.bboxHelper);
+        }
+      }
+
+      updateSelectedInspectorCard();
+    }
+
+    function updateSelectedInspectorCard() {
+      const obj = state.selectedNode;
+      if (!obj) return;
+      const idx = state.nodeIndexMap.get(obj) ?? 0;
+
+      document.getElementById('selNodeIdx').textContent = `#${idx}`;
+      document.getElementById('selNodeName').textContent = obj.name || `<Node_${idx}>`;
+      document.getElementById('selPos').textContent =
+        `[${obj.position.x.toFixed(3)}, ${obj.position.y.toFixed(3)}, ${obj.position.z.toFixed(3)}]`;
+
+      const deg = THREE.MathUtils.radToDeg;
+      document.getElementById('selRotEuler').textContent =
+        `[${deg(obj.rotation.x).toFixed(1)}°, ${deg(obj.rotation.y).toFixed(1)}°, ${deg(obj.rotation.z).toFixed(1)}°]`;
+      document.getElementById('selRotQuat').textContent =
+        `[${obj.quaternion.x.toFixed(2)}, ${obj.quaternion.y.toFixed(2)}, ${obj.quaternion.z.toFixed(2)}, ${obj.quaternion.w.toFixed(2)}]`;
+      document.getElementById('selScale').textContent =
+        `[${obj.scale.x.toFixed(3)}, ${obj.scale.y.toFixed(3)}, ${obj.scale.z.toFixed(3)}]`;
+
+      if (obj.isMesh) {
+        const matName = Array.isArray(obj.material)
+          ? obj.material.map((m) => m.name).join(', ')
+          : obj.material?.name || 'DefaultMaterial';
+        const tris = obj.geometry?.index
+          ? Math.floor(obj.geometry.index.count / 3)
+          : Math.floor((obj.geometry?.attributes?.position?.count || 0) / 3);
+        document.getElementById('selMeshMat').textContent = `${matName} (${tris} tris)`;
+      } else {
+        const childCount = obj.children.filter((c) => !c.userData?.__isGizmo).length;
+        document.getElementById('selMeshMat').textContent = `Group / Empty (${childCount} children)`;
+      }
+
+      const visBtn = document.getElementById('btnToggleNodeVis');
+      visBtn.textContent = obj.visible ? 'Visible' : 'Hidden';
+      visBtn.classList.toggle('text-rose-400', !obj.visible);
+      visBtn.classList.toggle('text-slate-200', obj.visible);
+    }
+
+    document.getElementById('nodeSearch').addEventListener('input', renderHierarchyTree);
+    document.getElementById('btnExpandAll').addEventListener('click', () => {
+      document.querySelectorAll('.tree-children').forEach((el) => el.classList.remove('hidden'));
+    });
+    document.getElementById('btnCollapseAll').addEventListener('click', () => {
+      document.querySelectorAll('.tree-children').forEach((el, i) => {
+        if (i > 0) el.classList.add('hidden');
+      });
+    });
+
+    document.getElementById('btnToggleNodeVis').addEventListener('click', () => {
+      if (!state.selectedNode) return;
+      state.selectedNode.visible = !state.selectedNode.visible;
+      updateSelectedInspectorCard();
+      renderHierarchyTree();
+    });
+
+    document.getElementById('btnFocusSelected').addEventListener('click', () => {
+      if (!state.selectedNode) return;
+      state.selectedNode.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(state.selectedNode);
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      if (!box.isEmpty()) {
+        box.getCenter(center);
+        box.getSize(size);
+      } else {
+        state.selectedNode.getWorldPosition(center);
+        size.set(0.5, 0.5, 0.5);
+      }
+      const dist = Math.max(size.x, size.y, size.z, 0.4) * 2.2;
+      controls.target.copy(center);
+      camera.position.copy(center).add(new THREE.Vector3(dist * 0.7, dist * 0.45, -dist * 0.8));
+      controls.update();
+    });
+
+    // Tap / Click Raycast Mesh Inspection
+    const raycaster = new THREE.Raycaster();
+    const pointerDownPos = new THREE.Vector2();
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos.set(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (pointerDownPos.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 6) return;
+      if (!state.rootObject) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const meshes = [];
+      state.rootObject.traverse((o) => {
+        if (o.isMesh && o.visible) meshes.push(o);
+      });
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0) {
+        selectNode(hits[0].object);
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // ANIMATION DEBUGGER & TIMELINE SCRUBBER
+    // -------------------------------------------------------------------------
+    function selectAnimationClip(index, autoPlay = true) {
+      if (!state.mixer || !state.clips[index]) return;
+      state.mixer.stopAllAction();
+      state.activeClipIndex = index;
+
+      const clip = state.clips[index];
+      const action = state.mixer.clipAction(clip);
+      action.setLoop(state.isLooping ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+      action.clampWhenFinished = true;
+      action.timeScale = state.playbackSpeed;
+      action.reset().play();
+      action.paused = !autoPlay;
+      state.activeAction = action;
+      state.isPlaying = autoPlay;
+
+      updateAnimationUI();
+    }
+
+    function updateAnimationUI() {
+      const listEl = document.getElementById('animClipList');
+      const countEl = document.getElementById('animCount');
+      const bindingsBody = document.getElementById('animBindingsBody');
+      const trackLabel = document.getElementById('animTrackCountLabel');
+
+      countEl.textContent = state.clips.length;
+      listEl.innerHTML = '';
+      bindingsBody.innerHTML = '';
+
+      if (state.clips.length === 0) {
+        listEl.innerHTML = '<span class="text-xs font-mono text-slate-500">No animations embedded in asset.</span>';
+        trackLabel.textContent = '0 tracks';
+        document.getElementById('animTimeLabel').textContent = '0.00s / 0.00s';
+        return;
+      }
+
+      state.clips.forEach((clip, idx) => {
+        const btn = document.createElement('button');
+        const isActive = idx === state.activeClipIndex;
+        btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono border transition ${
+          isActive
+            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50 font-semibold'
+            : 'bg-panel text-slate-300 border-line hover:border-slate-600'
+        }`;
+        btn.textContent = `${clip.name || `Clip_${idx}`} (${clip.duration.toFixed(2)}s)`;
+        btn.addEventListener('click', () => selectAnimationClip(idx, true));
+        listEl.appendChild(btn);
+      });
+
+      const activeClip = state.clips[state.activeClipIndex];
+      trackLabel.textContent = `${activeClip.tracks.length} tracks`;
+      document.getElementById('btnAnimPlayPause').textContent = state.isPlaying ? 'Pause' : 'Play';
+
+      activeClip.tracks.forEach((track) => {
+        const dotIdx = track.name.lastIndexOf('.');
+        const nodeName = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
+        const propPath = dotIdx !== -1 ? track.name.substring(dotIdx + 1) : 'transform';
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-elevated cursor-pointer transition';
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 text-slate-200 truncate max-w-[170px]" title="${nodeName}">${nodeName}</td>
+          <td class="py-1.5 px-2 text-cyan-400">${propPath}</td>
+          <td class="py-1.5 px-2 text-right text-slate-400">${track.times.length}</td>
+        `;
+        tr.addEventListener('click', () => {
+          const targetObj = state.rootObject?.getObjectByName(nodeName);
+          if (targetObj) {
+            selectNode(targetObj);
+            switchTab('hierarchy');
+          }
+        });
+        bindingsBody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('btnAnimPlayPause').addEventListener('click', () => {
+      if (!state.activeAction) return;
+      state.isPlaying = !state.isPlaying;
+      state.activeAction.paused = !state.isPlaying;
+      document.getElementById('btnAnimPlayPause').textContent = state.isPlaying ? 'Pause' : 'Play';
+    });
+
+    document.getElementById('btnAnimReset').addEventListener('click', () => {
+      if (!state.activeAction || !state.mixer) return;
+      state.activeAction.reset();
+      state.mixer.setTime(0);
+      document.getElementById('animScrubber').value = 0;
+    });
+
+    document.getElementById('btnAnimLoop').addEventListener('click', (e) => {
+      state.isLooping = !state.isLooping;
+      e.target.textContent = `Loop: ${state.isLooping ? 'ON' : 'OFF'}`;
+      if (state.activeAction) {
+        state.activeAction.setLoop(state.isLooping ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+      }
+    });
+
+    document.querySelectorAll('.speed-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.playbackSpeed = parseFloat(btn.dataset.speed);
+        if (state.activeAction) state.activeAction.timeScale = state.playbackSpeed;
+        document.querySelectorAll('.speed-btn').forEach((b) => {
+          b.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-400/40');
+          b.classList.add('bg-elevated', 'text-slate-400', 'border-line');
+        });
+        btn.classList.remove('bg-elevated', 'text-slate-400', 'border-line');
+        btn.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-400/40');
+      });
+    });
+
+    document.getElementById('animScrubber').addEventListener('input', (e) => {
+      if (!state.activeAction || !state.mixer) return;
+      const clip = state.clips[state.activeClipIndex];
+      const targetTime = parseFloat(e.target.value) * clip.duration;
+      state.isPlaying = false;
+      state.activeAction.paused = true;
+      document.getElementById('btnAnimPlayPause').textContent = 'Play';
+      state.activeAction.time = targetTime;
+      state.mixer.update(0);
+    });
+
+    // -------------------------------------------------------------------------
+    // MATERIALS INSPECTOR & ISOLATION HIGHLIGHTER
+    // -------------------------------------------------------------------------
+    function renderMaterialsList() {
+      const listEl = document.getElementById('materialList');
+      document.getElementById('matCount').textContent = state.materials.length;
+      listEl.innerHTML = '';
+
+      state.materials.forEach((mat, idx) => {
+        const colorHex = mat.color ? `#${mat.color.getHexString()}` : '#888888';
+        const emissiveHex = mat.emissive ? `#${mat.emissive.getHexString()}` : '#000000';
+        const hasEmissive = mat.emissive && (mat.emissive.r > 0 || mat.emissive.g > 0 || mat.emissive.b > 0);
+        const alphaMode = mat.transparent ? `BLEND (α=${mat.opacity.toFixed(2)})` : 'OPAQUE';
+
+        const card = document.createElement('div');
+        card.className =
+          'bg-void border border-line hover:border-cyan-400/50 rounded-xl p-2.5 cursor-pointer transition space-y-1.5';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-4 h-4 rounded-md border border-white/20 shrink-0" style="background:${colorHex}"></span>
+              <span class="font-mono text-xs font-semibold text-slate-100 truncate">${idx}: ${mat.name || `Material_${idx}`}</span>
+            </div>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-panel text-slate-400 border border-line shrink-0">${alphaMode}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 text-[10px] font-mono text-slate-400">
+            <span>Metal: <strong class="text-slate-200">${(mat.metalness ?? 0).toFixed(2)}</strong></span>
+            <span>Rough: <strong class="text-slate-200">${(mat.roughness ?? 1).toFixed(2)}</strong></span>
+            <span>Emissive: <strong class="${hasEmissive ? 'text-cyan-400' : 'text-slate-500'}">${hasEmissive ? `${emissiveHex} (${(mat.emissiveIntensity ?? 1).toFixed(1)})` : 'None'}</strong></span>
+          </div>
+        `;
+
+        card.addEventListener('click', () => highlightMaterialMeshes(mat));
+        listEl.appendChild(card);
+      });
+    }
+
+    function highlightMaterialMeshes(targetMat) {
+      state.highlightedMaterial = targetMat;
+      let count = 0;
+      state.rootObject?.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const usesMat = mats.includes(targetMat);
+        if (usesMat) count++;
+        mats.forEach((m) => {
+          if (m.userData.__origOpacity === undefined) {
+            m.userData.__origOpacity = m.opacity;
+            m.userData.__origTransparent = m.transparent;
+          }
+          if (usesMat) {
+            m.transparent = m.userData.__origTransparent;
+            m.opacity = m.userData.__origOpacity;
+          } else {
+            m.transparent = true;
+            m.opacity = 0.12;
+          }
+          m.needsUpdate = true;
+        });
+      });
+      showToast(`Isolated "${targetMat.name}" (${count} meshes)`);
+    }
+
+    document.getElementById('btnClearMatHighlight').addEventListener('click', () => {
+      state.highlightedMaterial = null;
+      state.rootObject?.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m.userData.__origOpacity !== undefined) {
+            m.opacity = m.userData.__origOpacity;
+            m.transparent = m.userData.__origTransparent;
+            m.needsUpdate = true;
+          }
+        });
+      });
+      showToast('Material isolation cleared');
+    });
+
+    // -------------------------------------------------------------------------
+    // STATIC GEOMETRY BATCH ANALYZER & GLB EXPORTER
+    // -------------------------------------------------------------------------
+    function analyzeStaticMergeOpportunities() {
+      if (!state.rootObject) return;
+      state.protectedSet.clear();
+
+      state.animatedNodes.forEach((animNode) => {
+        let curr = animNode;
+        while (curr) {
+          state.protectedSet.add(curr);
+          curr = curr.parent;
+        }
+        animNode.traverse((desc) => state.protectedSet.add(desc));
+      });
+
+      state.anchorNodes.forEach((anchor) => {
+        let curr = anchor;
+        while (curr) {
+          state.protectedSet.add(curr);
+          curr = curr.parent;
+        }
+      });
+
+      let totalMeshes = 0;
+      let mergeableMeshes = 0;
+      const materialBuckets = new Map();
+
+      state.rootObject.traverse((obj) => {
+        if (obj.userData?.__isGizmo) return;
+        if (obj.isMesh) {
+          totalMeshes++;
+          let isAnimSelfOrDesc = false;
+          let p = obj;
+          while (p) {
+            if (state.animatedNodes.has(p)) {
+              isAnimSelfOrDesc = true;
+              break;
+            }
+            p = p.parent;
+          }
+
+          if (!isAnimSelfOrDesc && !Array.isArray(obj.material) && obj.material) {
+            const key = obj.material.uuid;
+            if (!materialBuckets.has(key)) materialBuckets.set(key, []);
+            materialBuckets.get(key).push(obj);
+          }
+        }
+      });
+
+      let savedDrawCalls = 0;
+      materialBuckets.forEach((meshes) => {
+        if (meshes.length > 1) {
+          mergeableMeshes += meshes.length;
+          savedDrawCalls += meshes.length - 1;
+        }
+      });
+
+      const estimatedAfter = Math.max(1, totalMeshes - savedDrawCalls);
+      document.getElementById('optDrawsBefore').textContent = totalMeshes;
+      document.getElementById('optDrawsAfter').textContent = estimatedAfter;
+      document.getElementById('optProtectedCount').textContent = `${state.protectedSet.size} nodes`;
+      document.getElementById('optMergeableCount').textContent = `${mergeableMeshes} meshes`;
+
+      const protListEl = document.getElementById('protectedNodesList');
+      protListEl.innerHTML = '';
+      const interestingProtected = Array.from(state.protectedSet).filter(
+        (n) => state.animatedNodes.has(n) || state.anchorNodes.has(n.name)
+      );
+      interestingProtected.forEach((n) => {
+        const tag = state.anchorNodes.has(n.name) ? 'ANCHOR' : 'ANIM';
+        const div = document.createElement('div');
+        div.className = 'flex justify-between items-center py-0.5 px-1.5 rounded bg-panel/70';
+        div.innerHTML = `<span class="truncate">${n.name}</span><span class="text-[10px] text-cyan-400 shrink-0">${tag}</span>`;
+        protListEl.appendChild(div);
+      });
+    }
+
+    function buildOptimizedClone() {
+      const cleanClone = state.rootObject.clone(true);
+      const gizmosToRemove = [];
+      cleanClone.traverse((o) => {
+        if (o.userData?.__isGizmo) gizmosToRemove.push(o);
+      });
+      gizmosToRemove.forEach((g) => g.parent?.remove(g));
+      cleanClone.updateMatrixWorld(true);
+
+      const animNames = new Set(Array.from(state.animatedNodes).map((n) => n.name));
+      function isUnderAnimated(node) {
+        let curr = node;
+        while (curr) {
+          if (animNames.has(curr.name)) return true;
+          curr = curr.parent;
+        }
+        return false;
+      }
+
+      const buckets = new Map();
+      const meshesToRemove = [];
+
+      cleanClone.traverse((obj) => {
+        if (obj.isMesh && !isUnderAnimated(obj) && !Array.isArray(obj.material) && obj.material) {
+          const mat = obj.material;
+          if (!buckets.has(mat)) buckets.set(mat, []);
+          buckets.get(mat).push(obj);
+        }
+      });
+
+      const mergedContainer = new THREE.Group();
+      mergedContainer.name = 'StaticMergedBatches';
+
+      buckets.forEach((meshes, mat) => {
+        if (meshes.length <= 1) return;
+        const normalizedGeoms = [];
+
+        for (const m of meshes) {
+          let g = m.geometry.clone();
+          if (g.index) g = g.toNonIndexed();
+          if (!g.attributes.normal) g.computeVertexNormals();
+          if (g.attributes.uv) g.deleteAttribute('uv');
+          if (g.attributes.tangent) g.deleteAttribute('tangent');
+          if (g.attributes.color) g.deleteAttribute('color');
+
+          g.applyMatrix4(m.matrixWorld);
+          normalizedGeoms.push(g);
+          meshesToRemove.push(m);
+        }
+
+        const mergedGeo = BufferGeometryUtils.mergeGeometries(normalizedGeoms, false);
+        normalizedGeoms.forEach((g) => g.dispose());
+
+        if (mergedGeo) {
+          const batchedMesh = new THREE.Mesh(mergedGeo, mat);
+          batchedMesh.name = `StaticBatch_${mat.name || 'Material'}`;
+          mergedContainer.add(batchedMesh);
+        }
+      });
+
+      meshesToRemove.forEach((m) => m.parent?.remove(m));
+      if (mergedContainer.children.length > 0) {
+        cleanClone.add(mergedContainer);
+      }
+
+      return cleanClone;
+    }
+
+    function downloadGlb(exportRoot, fileName) {
+      try {
+        showToast(`Compiling ${fileName}...`);
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          exportRoot,
+          (result) => {
+            const blob = new Blob([result], { type: 'model/gltf-binary' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`Exported ${fileName} (${(blob.size / 1024).toFixed(1)} KB)`);
+          },
+          (err) => showDiagnosticError('GLB Export Error', err),
+          { binary: true, animations: state.clips }
+        );
+      } catch (err) {
+        showDiagnosticError('GLB Export Exception', err);
+      }
+    }
+
+    document.getElementById('btnExportRawGlb').addEventListener('click', () => {
+      if (!state.rootObject) return;
+      const cleanClone = state.rootObject.clone(true);
+      const gizmos = [];
+      cleanClone.traverse((o) => { if (o.userData?.__isGizmo) gizmos.push(o); });
+      gizmos.forEach((g) => g.parent?.remove(g));
+      const base = state.assetName.replace(/\.(zip|gltf|glb|procedural).*$/i, '');
+      downloadGlb(cleanClone, `${base}_packed.glb`);
+    });
+
+    document.getElementById('btnExportMergedGlb').addEventListener('click', () => {
+      if (!state.rootObject) return;
+      const optimizedRoot = buildOptimizedClone();
+      const base = state.assetName.replace(/\.(zip|gltf|glb|procedural).*$/i, '');
+      downloadGlb(optimizedRoot, `${base}_merged_opt.glb`);
+    });
+
+    // -------------------------------------------------------------------------
+    // GLTF 2.0 JSON & .GLTF + .BIN ZIP PACKAGE CONVERTERS
+    // -------------------------------------------------------------------------
+    function getGltfConversionRoot() {
+      const useOptimized = document.getElementById('chkGltfUseOptimized')?.checked;
+      if (useOptimized) {
+        return buildOptimizedClone();
+      }
+      const cleanClone = state.rootObject.clone(true);
+      const gizmos = [];
+      cleanClone.traverse((o) => { if (o.userData?.__isGizmo) gizmos.push(o); });
+      gizmos.forEach((g) => g.parent?.remove(g));
+      return cleanClone;
+    }
+
+    function base64ToUint8Array(base64) {
+      const binaryStr = atob(base64);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function convertToEmbeddedGltf() {
+      if (!state.rootObject) return;
+      try {
+        const base = state.assetName.replace(/\.(zip|gltf|glb|procedural).*$/i, '');
+        const useOpt = document.getElementById('chkGltfUseOptimized')?.checked;
+        const fileName = `${base}${useOpt ? '_opt' : ''}.gltf`;
+        showToast(`Converting to ${fileName}...`);
+
+        const exportRoot = getGltfConversionRoot();
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          exportRoot,
+          (result) => {
+            const jsonText = JSON.stringify(result, null, 2);
+            const blob = new Blob([jsonText], { type: 'model/gltf+json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`Converted ${fileName} (${(blob.size / 1024).toFixed(1)} KB)`);
+          },
+          (err) => showDiagnosticError('glTF JSON Conversion Error', err),
+          { binary: false, animations: state.clips }
+        );
+      } catch (err) {
+        showDiagnosticError('glTF JSON Conversion Exception', err);
+      }
+    }
+
+    function convertToGltfZipPackage() {
+      if (!state.rootObject) return;
+      try {
+        const base = state.assetName.replace(/\.(zip|gltf|glb|procedural).*$/i, '');
+        const useOpt = document.getElementById('chkGltfUseOptimized')?.checked;
+        const gltfName = `${base}${useOpt ? '_opt' : ''}.gltf`;
+        const binName = `${base}${useOpt ? '_opt' : ''}.bin`;
+        const zipName = `${base}${useOpt ? '_opt' : ''}_gltf.zip`;
+        showToast(`Packaging ${gltfName} + ${binName}...`);
+
+        const exportRoot = getGltfConversionRoot();
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          exportRoot,
+          async (gltfJson) => {
+            try {
+              const zip = new JSZip();
+
+              // Extract embedded Base64 buffers into external .bin file(s)
+              if (Array.isArray(gltfJson.buffers)) {
+                gltfJson.buffers.forEach((buf, idx) => {
+                  if (typeof buf.uri === 'string' && buf.uri.startsWith('data:')) {
+                    const base64Data = buf.uri.split(',')[1] || '';
+                    const bytes = base64ToUint8Array(base64Data);
+                    const targetBin = idx === 0 ? binName : `${base}_buffer_${idx}.bin`;
+                    zip.file(targetBin, bytes);
+                    buf.uri = targetBin;
+                  }
+                });
+              }
+
+              // Extract embedded Base64 textures into external image files
+              if (Array.isArray(gltfJson.images)) {
+                gltfJson.images.forEach((img, idx) => {
+                  if (typeof img.uri === 'string' && img.uri.startsWith('data:')) {
+                    const [header, base64Data] = img.uri.split(',');
+                    const ext = header.includes('image/jpeg') ? 'jpg' : header.includes('image/webp') ? 'webp' : 'png';
+                    const texPath = `textures/texture_${idx}.${ext}`;
+                    zip.file(texPath, base64ToUint8Array(base64Data || ''));
+                    img.uri = texPath;
+                  }
+                });
+              }
+
+              zip.file(gltfName, JSON.stringify(gltfJson, null, 2));
+              const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+              const url = URL.createObjectURL(zipBlob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = zipName;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              showToast(`Exported ${zipName} (${(zipBlob.size / 1024).toFixed(1)} KB)`);
+            } catch (zipErr) {
+              showDiagnosticError('ZIP Archive Packaging Error', zipErr);
+            }
+          },
+          (err) => showDiagnosticError('glTF Package Conversion Error', err),
+          { binary: false, animations: state.clips }
+        );
+      } catch (err) {
+        showDiagnosticError('glTF Package Conversion Exception', err);
+      }
+    }
+
+    document.getElementById('btnExportEmbeddedGltf').addEventListener('click', convertToEmbeddedGltf);
+    document.getElementById('btnExportGltfZip').addEventListener('click', convertToGltfZipPackage);
+
+    // -------------------------------------------------------------------------
+    // VIEWPORT OVERLAY CONTROLS
+    // -------------------------------------------------------------------------
+    function setToggleVisual(btnId, dotId, active) {
+      const btn = document.getElementById(btnId);
+      const dot = document.getElementById(dotId);
+      btn.classList.toggle('border-cyan-400/50', active);
+      btn.classList.toggle('text-cyan-300', active);
+      btn.classList.toggle('border-line', !active);
+      btn.classList.toggle('text-slate-300', !active);
+      dot.classList.toggle('bg-cyan-400', active);
+      dot.classList.toggle('bg-slate-600', !active);
+    }
+
+    function rebuildNormalsHelpers() {
+      state.normalsHelpers.forEach((h) => {
+        scene.remove(h);
+        h.dispose?.();
+      });
+      state.normalsHelpers = [];
+      if (!state.showNormals || !state.rootObject) return;
+
+      state.rootObject.traverse((obj) => {
+        if (obj.isMesh && obj.visible && obj.geometry?.attributes?.normal) {
+          const helper = new VertexNormalsHelper(obj, 0.08, 0x38bdf8);
+          scene.add(helper);
+          state.normalsHelpers.push(helper);
+        }
+      });
+    }
+
+    document.getElementById('togWireframe').addEventListener('click', () => {
+      state.showWireframe = !state.showWireframe;
+      setToggleVisual('togWireframe', 'dotWireframe', state.showWireframe);
+      state.materials.forEach((m) => {
+        if (!m.name?.includes('BubbleShield')) m.wireframe = state.showWireframe;
+      });
+    });
+
+    document.getElementById('togNormals').addEventListener('click', () => {
+      state.showNormals = !state.showNormals;
+      setToggleVisual('togNormals', 'dotNormals', state.showNormals);
+      rebuildNormalsHelpers();
+    });
+
+    document.getElementById('togBBox').addEventListener('click', () => {
+      state.showBBox = !state.showBBox;
+      setToggleVisual('togBBox', 'dotBBox', state.showBBox);
+      if (state.selectedNode) selectNode(state.selectedNode);
+    });
+
+    document.getElementById('togPivots').addEventListener('click', () => {
+      state.showPivots = !state.showPivots;
+      setToggleVisual('togPivots', 'dotPivots', state.showPivots);
+      state.rootObject?.traverse((o) => {
+        if (o.userData?.__isGizmo) o.visible = state.showPivots;
+      });
+    });
+
+    document.getElementById('togShield').addEventListener('click', () => {
+      state.showShield = !state.showShield;
+      setToggleVisual('togShield', 'dotShield', state.showShield);
+      state.rootObject?.traverse((o) => {
+        if (
+          o.name.includes('BubbleShield') ||
+          o.name.includes('Shield_Dome') ||
+          (o.isMesh && o.material?.name?.includes('BubbleShield'))
+        ) {
+          o.visible = state.showShield;
+        }
+      });
+    });
+
+    document.getElementById('togGrid').addEventListener('click', () => {
+      state.showGrid = !state.showGrid;
+      setToggleVisual('togGrid', 'dotGrid', state.showGrid);
+      gridHelper.visible = state.showGrid;
+      axesHelper.visible = state.showGrid;
+    });
+
+    document.getElementById('exposureSlider').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      if (renderer) renderer.toneMappingExposure = val;
+      document.getElementById('exposureVal').textContent = val.toFixed(2);
+    });
+
+    // -------------------------------------------------------------------------
+    // TAB SWITCHING
+    // -------------------------------------------------------------------------
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-elevated', active);
+        btn.classList.toggle('text-cyan-400', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('border', active);
+        btn.classList.toggle('border-cyan-400/30', active);
+        btn.classList.toggle('text-slate-400', !active);
+        btn.classList.toggle('font-medium', !active);
+      });
+      document.querySelectorAll('.tab-pane').forEach((pane) => {
+        pane.classList.toggle('hidden', pane.id !== `tab-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // -------------------------------------------------------------------------
+    // RESIZE OBSERVER (IPADOS FLEX SETTLEMENT) & ANIMATION LOOP
+    // -------------------------------------------------------------------------
+    function handleResize() {
+      if (!renderer) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.render(scene, camera);
+    }
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+    new ResizeObserver(handleResize).observe(container);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      if (state.mixer && state.activeAction && state.isPlaying) {
+        state.mixer.update(dt);
+        const clip = state.clips[state.activeClipIndex];
+        if (clip && clip.duration > 0) {
+          const t = state.activeAction.time % clip.duration;
+          document.getElementById('animScrubber').value = (t / clip.duration).toFixed(3);
+          document.getElementById('animTimeLabel').textContent =
+            `${t.toFixed(2)}s / ${clip.duration.toFixed(2)}s`;
+        }
+        if (state.selectedNode && state.animatedNodes.has(state.selectedNode)) {
+          updateSelectedInspectorCard();
+        }
+      }
+
+      if (state.bboxHelper && state.selectedNode && state.showBBox) {
+        state.selectedNode.updateMatrixWorld(true);
+        state.bboxHelper.box.setFromObject(state.selectedNode);
+      }
+
+      controls.update();
+      if (renderer) renderer.render(scene, camera);
+    }
+
+    // Immediate Module Boot + Delayed Flex Re-measure for iPadOS WKWebView
+    function bootApp() {
+      try {
+        const demo = buildDemoValkyrie();
+        loadAssetIntoViewport(demo.scene, demo.animations, 'valkyrie_mk2_sc_spec.procedural', 'PROCEDURAL', 'cyan');
+        animate();
+        requestAnimationFrame(() => handleResize());
+        setTimeout(() => handleResize(), 150);
+      } catch (err) {
+        showDiagnosticError('Initial Scene Boot Error', err);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
+  </script>
+</body>
+</html>
