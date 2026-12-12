@@ -52,7 +52,9 @@ deployment. Manual runs must also select the default branch.
 
 The editor supports named-node position, rotation, and scale changes plus PBR material color, roughness, and metalness. It does not rewrite mesh topology or generate new geometry. Gemini returns a constrained edit plan; AeroCAD applies it to a cloned scene, lets you inspect the result and undo it, and exports the resulting model through the existing GLB export.
 
-The app does not contain a Gemini API key or default backend. To enable editing:
+The app does not contain a Gemini API key or default backend. For local backend development, copy `backend/gemini-edit/.env.example` to `backend/gemini-edit/.env` and add your Gemini API key there. `.env` is ignored by Git; do not commit it. Start the backend with `npm start --prefix backend/gemini-edit`. The backend still requires `AERO_CAD_ACCESS_TOKEN` and `ALLOWED_ORIGINS` in its environment.
+
+To enable editing in the hosted app:
 1. Deploy `backend/gemini-edit` to Cloud Run. Create Secret Manager secrets for `GEMINI_API_KEY` and a random `AERO_CAD_ACCESS_TOKEN` (at least 32 characters). The token is an access control for your service, not the Gemini key.
 2. Set `ALLOWED_ORIGINS` to the exact origins you use, typically `https://felixhirja.github.io` and `https://aerocad.local`.
 3. Deploy the service with those environment settings and secrets:
