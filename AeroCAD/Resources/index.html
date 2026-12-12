@@ -403,6 +403,17 @@
           </div>
         </div>
 
+        <div class="bg-void border border-cyan-400/20 rounded-xl p-3 space-y-2">
+          <div class="text-xs font-semibold text-white">Gemini Visual Review Pack</div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Exports model views, measurable scene facts, and a review prompt. Extract the ZIP, attach the images in Gemini, and include the JSON summary as text.
+          </p>
+          <button id="btnExportGeminiReviewPack"
+            class="w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-void text-left transition font-semibold text-xs">
+            Export Gemini Review Pack (.ZIP)
+          </button>
+        </div>
+
         <div class="space-y-2">
           <button id="btnExportRawGlb"
             class="w-full py-2.5 px-3 rounded-xl bg-elevated hover:bg-slate-800 border border-line hover:border-cyan-400/50 text-left transition flex items-center justify-between group">
@@ -2946,6 +2957,272 @@
       }
     }
 
+    function renderGeminiReviewViews() {
+      if (!renderer || !state.rootObject) {
+        throw new Error('Load a model before generating a review pack.');
+      }
+
+      const bounds = new THREE.Box3().setFromObject(state.rootObject);
+      if (bounds.isEmpty()) throw new Error('The loaded model has no renderable bounds.');
+
+      const center = bounds.getCenter(new THREE.Vector3());
+      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+      const radius = Math.max(sphere.radius, 0.01);
+      const distance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+      const originalSize = renderer.getSize(new THREE.Vector2());
+      const originalPixelRatio = renderer.getPixelRatio();
+      const originalPosition = camera.position.clone();
+      const originalQuaternion = camera.quaternion.clone();
+      const originalUp = camera.up.clone();
+      const originalTarget = controls.target.clone();
+      const originalAspect = camera.aspect;
+      const originalNear = camera.near;
+      const originalFar = camera.far;
+      const originalDamping = controls.enableDamping;
+      const originalControlsEnabled = controls.enabled;
+      const originalAutoRotate = controls.autoRotate;
+      const views = [
+        { name: 'perspective', direction: new THREE.Vector3(1, 0.65, 1), up: new THREE.Vector3(0, 1, 0) },
+        { name: 'front', direction: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
+        { name: 'back', direction: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) },
+        { name: 'left', direction: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+        { name: 'right', direction: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+        { name: 'top', direction: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, -1) },
+      ];
+
+      const images = [];
+      controls.enableDamping = false;
+      controls.enabled = false;
+      controls.autoRotate = false;
+
+      try {
+        renderer.setPixelRatio(1);
+        renderer.setSize(1024, 768, false);
+        camera.aspect = 1024 / 768;
+        camera.near = Math.max(distance / 1000, 0.01);
+        camera.far = Math.max(distance * 4, 100);
+        camera.updateProjectionMatrix();
+
+        for (const view of views) {
+          const direction = view.direction.normalize();
+          camera.up.copy(view.up);
+          camera.position.copy(center).addScaledVector(direction, distance);
+          controls.target.copy(center);
+          camera.lookAt(center);
+          controls.update();
+          camera.lookAt(center);
+          renderer.render(scene, camera);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+          const prefix = 'data:image/jpeg;base64,';
+          if (!dataUrl.startsWith(prefix) || dataUrl.length <= prefix.length) {
+            throw new Error(`Could not capture the ${view.name} model view.`);
+          }
+          images.push({
+            filename: `views/${view.name}.jpg`,
+            data: dataUrl.slice(prefix.length),
+            cameraAxis: view.name,
+            cameraDirection: direction.toArray(),
+          });
+        }
+      } finally {
+        camera.position.copy(originalPosition);
+        camera.up.copy(originalUp);
+        camera.aspect = originalAspect;
+        camera.near = originalNear;
+        camera.far = originalFar;
+        controls.target.copy(originalTarget);
+        controls.enableDamping = false;
+        controls.update();
+        camera.quaternion.copy(originalQuaternion);
+        camera.updateMatrixWorld(true);
+        controls.enableDamping = originalDamping;
+        controls.enabled = originalControlsEnabled;
+        controls.autoRotate = originalAutoRotate;
+        renderer.setPixelRatio(originalPixelRatio);
+        renderer.setSize(originalSize.x, originalSize.y, false);
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+      }
+
+      return images;
+    }
+
+    function buildGeminiReviewSummary() {
+      const meshDetails = [];
+      const materialSet = new Set();
+      const textureSlots = [
+        'map', 'normalMap', 'roughnessMap', 'metalnessMap',
+        'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'displacementMap',
+      ];
+      let nodeCount = 0;
+      let meshCount = 0;
+      let vertexCount = 0;
+      let triangleCount = 0;
+      let meshesMissingNormals = 0;
+      let meshesMissingUVs = 0;
+
+      state.rootObject.traverse((object) => {
+        if (object.userData?.__isGizmo) return;
+        nodeCount++;
+        if (!object.isMesh) return;
+
+        meshCount++;
+        const geometry = object.geometry;
+        const position = geometry?.attributes?.position;
+        const vertices = position?.count || 0;
+        const triangles = geometry?.index
+          ? Math.floor(geometry.index.count / 3)
+          : Math.floor(vertices / 3);
+        vertexCount += vertices;
+        triangleCount += triangles;
+        if (!geometry?.attributes?.normal) meshesMissingNormals++;
+        if (!geometry?.attributes?.uv) meshesMissingUVs++;
+
+        const meshMaterials = Array.isArray(object.material)
+          ? object.material.filter(Boolean)
+          : object.material ? [object.material] : [];
+        meshMaterials.forEach((material) => materialSet.add(material));
+        if (meshDetails.length < 100) {
+          meshDetails.push({
+            name: object.name || '(unnamed)',
+            vertices,
+            triangles,
+            hasNormals: Boolean(geometry?.attributes?.normal),
+            hasUVs: Boolean(geometry?.attributes?.uv),
+            materials: meshMaterials.map((material) => material.name || '(unnamed)'),
+          });
+        }
+      });
+
+      const materials = Array.from(materialSet).slice(0, 100).map((material) => {
+        const textures = {};
+        textureSlots.forEach((slot) => {
+          const texture = material[slot];
+          if (!texture) return;
+          const image = texture.image || {};
+          textures[slot] = {
+            width: image.width || image.naturalWidth || 0,
+            height: image.height || image.naturalHeight || 0,
+          };
+        });
+        return {
+          name: material.name || '(unnamed)',
+          type: material.type,
+          color: material.color?.getHexString() || null,
+          roughness: Number.isFinite(material.roughness) ? material.roughness : null,
+          metalness: Number.isFinite(material.metalness) ? material.metalness : null,
+          textures,
+        };
+      });
+      const bounds = new THREE.Box3().setFromObject(state.rootObject);
+      const size = bounds.getSize(new THREE.Vector3());
+      const readCount = (id) => {
+        const value = Number.parseInt(
+          document.getElementById(id)?.textContent.replaceAll(',', '') || '',
+          10
+        );
+        return Number.isFinite(value) ? value : null;
+      };
+
+      return {
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        assetName: state.assetName,
+        unitsNote: 'Dimensions are reported in scene units; confirm the source model unit convention.',
+        model: {
+          nodeCount,
+          meshCount,
+          vertexCount,
+          triangleCount,
+          materialCount: materialSet.size,
+          animationClips: state.clips.map((clip) => ({
+            name: clip.name || '(unnamed)',
+            durationSeconds: Number(clip.duration.toFixed(3)),
+            trackCount: clip.tracks.length,
+          })),
+          bounds: {
+            min: [bounds.min.x, bounds.min.y, bounds.min.z].map((value) => Number(value.toFixed(4))),
+            max: [bounds.max.x, bounds.max.y, bounds.max.z].map((value) => Number(value.toFixed(4))),
+            size: [size.x, size.y, size.z].map((value) => Number(value.toFixed(4))),
+          },
+          geometrySignals: {
+            meshesMissingNormals,
+            meshesMissingUVs,
+            note: 'Missing UVs are not necessarily an issue for untextured materials.',
+          },
+          meshDetails,
+          omittedMeshDetails: Math.max(0, meshCount - meshDetails.length),
+          materials,
+          omittedMaterials: Math.max(0, materialSet.size - materials.length),
+        },
+        optimizer: {
+          drawCallsBeforeEstimate: readCount('optDrawsBefore'),
+          drawCallsAfterEstimate: readCount('optDrawsAfter'),
+          mergeableMeshes: readCount('optMergeableCount'),
+          protectedNodeNames: Array.from(state.protectedSet)
+            .map((node) => node.name)
+            .filter(Boolean)
+            .sort()
+            .slice(0, 100),
+        },
+      };
+    }
+
+    async function exportGeminiReviewPack() {
+      const button = document.getElementById('btnExportGeminiReviewPack');
+      const originalButtonContent = button.innerHTML;
+      button.disabled = true;
+      button.textContent = 'Generating review pack...';
+
+      try {
+        const images = renderGeminiReviewViews();
+        const summary = buildGeminiReviewSummary();
+        const zip = new JSZip();
+        images.forEach((image) => {
+          zip.file(image.filename, image.data, { base64: true });
+        });
+        zip.file('review.json', JSON.stringify({
+          ...summary,
+          coordinateConvention: 'Three.js scene axes: +Y up; the front view looks toward +Z.',
+          renderedViews: images.map(({ filename, cameraAxis, cameraDirection }) => ({
+            filename,
+            cameraAxis,
+            cameraDirection,
+          })),
+        }, null, 2));
+        zip.file('gemini-review-prompt.txt', [
+          'Review this 3D asset using the attached view images and the review.json facts.',
+          'Give up to five specific, actionable observations about visual design, readability, and apparent completeness.',
+          'Use the JSON for numerical facts; do not estimate exact dimensions or geometry counts from images.',
+          'Separate visible observations from suggestions, cite the view filename for visual claims, and say when something cannot be determined.',
+          'Do not claim topology, structural, or manufacturing defects unless the provided data demonstrates them.',
+          'Treat the optimizer values as estimates, not measured runtime performance.',
+        ].join('\n'));
+
+        const archive = await zip.generateAsync({
+          type: 'blob',
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+        const stem = state.assetName
+          .replace(/\.[^.]+$/, '')
+          .replace(/[^a-z0-9._-]+/gi, '_')
+          .replace(/^_+|_+$/g, '') || 'aerocad-model';
+        const url = URL.createObjectURL(archive);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${stem}_gemini_review.zip`;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast(`Created Gemini review pack (${(archive.size / 1024).toFixed(1)} KB)`);
+      } catch (err) {
+        showDiagnosticError('Gemini Review Pack Error', err);
+      } finally {
+        button.disabled = false;
+        button.innerHTML = originalButtonContent;
+      }
+    }
+
     document.getElementById('btnExportRawGlb').addEventListener('click', () => {
       if (!state.rootObject) return;
       const cleanClone = state.rootObject.clone(true);
@@ -2962,6 +3239,8 @@
       const base = state.assetName.replace(/\.(zip|gltf|glb|procedural).*$/i, '');
       downloadGlb(optimizedRoot, `${base}_merged_opt.glb`);
     });
+
+    document.getElementById('btnExportGeminiReviewPack').addEventListener('click', exportGeminiReviewPack);
 
     // -------------------------------------------------------------------------
     // GLTF 2.0 JSON & .GLTF + .BIN ZIP PACKAGE CONVERTERS
