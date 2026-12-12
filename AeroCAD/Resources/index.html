@@ -403,14 +403,47 @@
           </div>
         </div>
 
-        <div class="bg-void border border-cyan-400/20 rounded-xl p-3 space-y-2">
-          <div class="text-xs font-semibold text-white">Gemini Visual Review Pack</div>
+        <div class="bg-void border border-cyan-400/20 rounded-xl p-3 space-y-2.5">
+          <div class="text-xs font-semibold text-white">Gemini Model Editor</div>
           <p class="text-[11px] text-slate-400 leading-relaxed">
-            Exports model views, measurable scene facts, and a review prompt. Extract the ZIP, attach the images in Gemini, and include the JSON summary as text.
+            Describe a change. Review Gemini's proposed named-part transform or PBR material edits before applying; undo them if needed. Vertex-level reshaping is not supported. Generate sends six rendered views and scene metadata to your backend.
           </p>
+          <label class="block space-y-1">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Backend URL</span>
+            <input id="geminiEditEndpoint" type="url" autocomplete="url" placeholder="https://your-service.run.app"
+              class="w-full rounded-lg bg-panel border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Backend access token</span>
+            <input id="geminiEditToken" type="password" autocomplete="off" placeholder="Service access token"
+              class="w-full rounded-lg bg-panel border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Describe the edit</span>
+            <textarea id="geminiEditPrompt" rows="3" maxlength="1000" placeholder="Make the wing tips 15% longer and paint the body dark blue."
+              class="w-full resize-y rounded-lg bg-panel border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500"></textarea>
+          </label>
+          <button id="btnRequestGeminiEdit"
+            class="w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-void transition font-semibold text-xs">
+            Generate Edit Plan
+          </button>
+          <div id="geminiEditPlan" class="hidden space-y-2 rounded-lg bg-panel border border-line p-2.5">
+            <p id="geminiEditSummary" class="text-xs text-white"></p>
+            <ol id="geminiEditOperations" class="list-decimal list-inside space-y-1 text-[11px] text-slate-300"></ol>
+            <div class="flex gap-2">
+              <button id="btnApplyGeminiEdit" disabled
+                class="flex-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 px-2 py-2 text-xs font-semibold text-emerald-300 disabled:opacity-40">
+                Apply edits
+              </button>
+              <button id="btnUndoGeminiEdit" disabled
+                class="flex-1 rounded-lg bg-elevated border border-line px-2 py-2 text-xs text-slate-300 disabled:opacity-40">
+                Undo last AI edit
+              </button>
+            </div>
+          </div>
           <button id="btnExportGeminiReviewPack"
-            class="w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-void text-left transition font-semibold text-xs">
-            Export Gemini Review Pack (.ZIP)
+            class="w-full py-2 px-3 rounded-lg bg-elevated hover:bg-slate-800 border border-line text-left text-[11px] text-slate-300 transition">
+            Export manual Gemini context ZIP
           </button>
         </div>
 
@@ -561,6 +594,11 @@
       normalsHelpers: [],
       activeBlobUrls: [],
       protectedSet: new Set(),
+      modeLabel: 'GLTF 2.0',
+      modeVariant: 'cyan',
+      pendingGeminiEdit: null,
+      geminiUndoSnapshot: null,
+      preserveGeminiUndoSnapshot: false,
     };
 
     // -------------------------------------------------------------------------
@@ -1909,6 +1947,11 @@
 
     function loadAssetIntoViewport(rootObject, animations = [], assetName = 'Loaded_Asset', modeLabel = 'GLTF 2.0', modeVariant = 'cyan') {
       try {
+        if (!state.preserveGeminiUndoSnapshot) state.geminiUndoSnapshot = null;
+        state.preserveGeminiUndoSnapshot = false;
+        state.pendingGeminiEdit = null;
+        updateGeminiEditButtons();
+
         if (state.rootObject) {
           scene.remove(state.rootObject);
         }
@@ -1918,9 +1961,17 @@
         }
         clearHelpers();
 
+        const oldGizmos = [];
+        rootObject.traverse((object) => {
+          if (object.userData?.__isGizmo) oldGizmos.push(object);
+        });
+        oldGizmos.forEach((gizmo) => gizmo.parent?.remove(gizmo));
+
         state.assetName = assetName;
         state.rootObject = rootObject;
         state.clips = animations || [];
+        state.modeLabel = modeLabel;
+        state.modeVariant = modeVariant;
         state.nodeList = [];
         state.nodeIndexMap.clear();
         state.animatedNodes.clear();
@@ -3168,6 +3219,425 @@
       };
     }
 
+    function getGeminiNodePath(root, object) {
+      const segments = [];
+      let current = object;
+      while (current && current !== root) {
+        const parent = current.parent;
+        if (!parent) return null;
+        const siblings = parent.children.filter((child) => !child.userData?.__isGizmo);
+        segments.push(`${current.name || current.type}[${siblings.indexOf(current)}]`);
+        current = parent;
+      }
+      if (current !== root) return null;
+      segments.push(`${root.name || root.type}[0]`);
+      return `/${segments.reverse().join('/')}`;
+    }
+
+    function buildGeminiEditContext() {
+      const materialIds = new Map(state.materials.map((material, index) => [
+        material,
+        `material-${index}`,
+      ]));
+      const nodes = state.nodeList
+        .filter((object) => !object.userData?.__isGizmo)
+        .slice(0, 500)
+        .map((object) => ({
+          path: getGeminiNodePath(state.rootObject, object),
+          name: object.name || '(unnamed)',
+          type: object.type,
+          isMesh: Boolean(object.isMesh),
+          animationProtected: state.protectedSet.has(object),
+          visible: object.visible,
+          position: object.position.toArray().map((value) => Number(value.toFixed(4))),
+          rotationDegrees: [
+            object.rotation.x,
+            object.rotation.y,
+            object.rotation.z,
+          ].map((value) => Number(THREE.MathUtils.radToDeg(value).toFixed(3))),
+          scale: object.scale.toArray().map((value) => Number(value.toFixed(4))),
+          materials: object.isMesh
+            ? (Array.isArray(object.material) ? object.material : [object.material])
+              .filter(Boolean)
+              .map((material) => materialIds.get(material))
+              .filter(Boolean)
+            : [],
+        }))
+        .filter((node) => node.path);
+      const materials = state.materials.slice(0, 200).map((material, index) => ({
+        id: `material-${index}`,
+        name: material.name || '(unnamed)',
+        type: material.type,
+        color: material.color?.getHexString() ? `#${material.color.getHexString()}` : null,
+        roughness: Number.isFinite(material.roughness) ? material.roughness : null,
+        metalness: Number.isFinite(material.metalness) ? material.metalness : null,
+        opacity: Number.isFinite(material.opacity) ? material.opacity : null,
+        transparent: Boolean(material.transparent),
+        wireframe: Boolean(material.wireframe),
+      }));
+
+      const modelSummary = buildGeminiReviewSummary();
+      modelSummary.editContextLimits = {
+          nodesIncluded: nodes.length,
+          nodesTotal: state.nodeList.filter((object) => !object.userData?.__isGizmo).length,
+          materialsIncluded: materials.length,
+          materialsTotal: state.materials.length,
+      };
+      return {
+        modelSummary,
+        nodes,
+        materials,
+      };
+    }
+
+    function geminiEditContextSignature(context) {
+      return JSON.stringify({
+        nodes: context.nodes
+          .map((node) => ({
+            path: node.path,
+            animationProtected: node.animationProtected,
+            visible: node.visible,
+            position: node.animationProtected ? undefined : node.position,
+            rotationDegrees: node.animationProtected ? undefined : node.rotationDegrees,
+            scale: node.animationProtected ? undefined : node.scale,
+          })),
+        materials: context.materials,
+      });
+    }
+
+    function normalizeClientGeminiPlan(plan, context) {
+      if (!plan || typeof plan.summary !== 'string' || !plan.summary.trim() ||
+          plan.summary.length > 1200 || !Array.isArray(plan.operations) ||
+          plan.operations.length > 15) {
+        throw new Error('Gemini returned an invalid edit plan.');
+      }
+      const nodePaths = new Set(context.nodes.map((node) => node.path));
+      const materialsById = new Map(context.materials.map((material) => [material.id, material]));
+      const normalizedOperations = plan.operations.map((operation) => {
+        if (!operation || typeof operation !== 'object' ||
+            !operation.changes || typeof operation.changes !== 'object' ||
+            Array.isArray(operation.changes)) {
+          throw new Error('Gemini returned a malformed edit operation.');
+        }
+        const changes = operation.changes;
+        const targetNode = context.nodes.find((node) => node.path === operation.target);
+        if (operation.type === 'transform' && targetNode && nodePaths.has(operation.target)) {
+          if (targetNode.animationProtected) {
+            throw new Error('Gemini cannot transform animation-protected nodes or rig anchors.');
+          }
+          const normalized = {};
+          const vectorFields = {
+            position: [-10000, 10000],
+            rotationDegrees: [-3600, 3600],
+            scale: [0.01, 100],
+          };
+          const keys = Object.keys(changes);
+          if (!keys.length || keys.some((key) => !Object.hasOwn(vectorFields, key))) {
+            throw new Error('Gemini returned an unsupported transform change.');
+          }
+          keys.forEach((key) => {
+            const [min, max] = vectorFields[key];
+            const value = changes[key];
+            if (!Array.isArray(value) || value.length !== 3 ||
+                value.some((component) => typeof component !== 'number' ||
+                  !Number.isFinite(component) || component < min || component > max)) {
+              throw new Error(`Gemini returned an invalid ${key} value.`);
+            }
+            normalized[key] = value;
+          });
+          return { type: 'transform', target: operation.target, changes: normalized };
+        }
+        const targetMaterial = materialsById.get(operation.target);
+        if (operation.type === 'material' && targetMaterial) {
+          const allowed = new Set(['color', 'roughness', 'metalness']);
+          const keys = Object.keys(changes);
+          if (!keys.length || keys.some((key) => !allowed.has(key))) {
+            throw new Error('Gemini returned an unsupported material change.');
+          }
+          const normalized = {};
+          if ('color' in changes) {
+            if (typeof targetMaterial.color !== 'string' || typeof changes.color !== 'string' ||
+                !/^#[0-9a-f]{6}$/i.test(changes.color)) {
+              throw new Error('Gemini returned an invalid material color.');
+            }
+            normalized.color = changes.color;
+          }
+          ['roughness', 'metalness'].forEach((key) => {
+            if (key in changes) {
+              if (typeof targetMaterial[key] !== 'number' || typeof changes[key] !== 'number' ||
+                  !Number.isFinite(changes[key]) ||
+                  changes[key] < 0 || changes[key] > 1) {
+                throw new Error(`Gemini returned an invalid ${key} value.`);
+              }
+              normalized[key] = changes[key];
+            }
+          });
+          return { type: 'material', target: operation.target, changes: normalized };
+        }
+        throw new Error('Gemini targeted an unknown model part or material.');
+      });
+
+      return { summary: plan.summary.trim(), operations: normalizedOperations };
+    }
+
+    function describeGeminiOperation(operation, context) {
+      const changes = Object.entries(operation.changes)
+        .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`)
+        .join('; ');
+      if (operation.type === 'transform') {
+        const node = context.nodes.find((item) => item.path === operation.target);
+        return `${node?.name || operation.target} — ${changes}`;
+      }
+      const material = context.materials.find((item) => item.id === operation.target);
+      return `${material?.name || operation.target} — ${changes}`;
+    }
+
+    function updateGeminiEditButtons() {
+      const planPanel = document.getElementById('geminiEditPlan');
+      const applyButton = document.getElementById('btnApplyGeminiEdit');
+      const undoButton = document.getElementById('btnUndoGeminiEdit');
+      if (!planPanel || !applyButton || !undoButton) return;
+      const hasPlan = Boolean(state.pendingGeminiEdit?.operations.length);
+      const hasPlanResult = Boolean(state.pendingGeminiEdit);
+      const canUndo = Boolean(state.geminiUndoSnapshot);
+      planPanel.classList.toggle('hidden', !hasPlanResult && !canUndo);
+      applyButton.disabled = !hasPlan;
+      undoButton.disabled = !canUndo;
+    }
+
+    async function requestGeminiEditPlan() {
+      const button = document.getElementById('btnRequestGeminiEdit');
+      const endpointValue = document.getElementById('geminiEditEndpoint').value.trim();
+      const accessToken = document.getElementById('geminiEditToken').value.trim();
+      const prompt = document.getElementById('geminiEditPrompt').value.trim();
+      if (!state.rootObject) {
+        showDiagnosticError('Load a model before requesting Gemini edits.');
+        return;
+      }
+      if (!endpointValue || !accessToken || !prompt) {
+        showDiagnosticError('Enter the Gemini backend URL, access token, and requested edit.');
+        return;
+      }
+
+      let editUrl;
+      try {
+        const endpoint = new URL(endpointValue);
+        if (endpoint.protocol !== 'https:' && endpoint.hostname !== 'localhost') {
+          throw new Error('The Gemini backend must use HTTPS.');
+        }
+        editUrl = new URL('/api/edit', endpoint).toString();
+      } catch (error) {
+        showDiagnosticError('Invalid Gemini backend URL', error);
+        return;
+      }
+
+      const originalLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Preparing model views...';
+      state.pendingGeminiEdit = null;
+      document.getElementById('geminiEditSummary').textContent = '';
+      document.getElementById('geminiEditOperations').replaceChildren();
+      updateGeminiEditButtons();
+
+      try {
+        const context = buildGeminiEditContext();
+        if (!context.nodes.length) {
+          throw new Error('This model has no editable scene nodes.');
+        }
+        const sourceRoot = state.rootObject;
+        const sourceAssetName = state.assetName;
+        const sourceSignature = geminiEditContextSignature(context);
+        const views = renderGeminiReviewViews().map((view) => ({
+          name: view.cameraAxis,
+          mimeType: 'image/jpeg',
+          data: view.data,
+          cameraDirection: view.cameraDirection,
+        }));
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 120_000);
+        button.textContent = 'Asking Gemini...';
+        let response;
+        try {
+          response = await fetch(editUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ prompt, ...context, views }),
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeout);
+        }
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || `Gemini service returned HTTP ${response.status}.`);
+        }
+        const currentContext = buildGeminiEditContext();
+        if (state.rootObject !== sourceRoot || state.assetName !== sourceAssetName ||
+            geminiEditContextSignature(currentContext) !== sourceSignature) {
+          throw new Error('The model changed while Gemini was preparing edits. Please request a new plan.');
+        }
+        const plan = normalizeClientGeminiPlan(result.plan, context);
+        state.pendingGeminiEdit = {
+          ...plan,
+          context,
+          sourceRoot,
+          sourceAssetName,
+          sourceSignature,
+        };
+        document.getElementById('geminiEditSummary').textContent = plan.summary;
+        const operationsList = document.getElementById('geminiEditOperations');
+        operationsList.replaceChildren();
+        if (plan.operations.length === 0) {
+          const item = document.createElement('li');
+          item.textContent = 'No safe supported edits were returned.';
+          operationsList.appendChild(item);
+        }
+        plan.operations.forEach((operation) => {
+          const item = document.createElement('li');
+          item.textContent = describeGeminiOperation(operation, context);
+          operationsList.appendChild(item);
+        });
+        updateGeminiEditButtons();
+        showToast(plan.operations.length
+          ? 'Gemini edit plan ready. Review it before applying.'
+          : 'Gemini could not provide a supported edit for that request.');
+      } catch (error) {
+        showDiagnosticError('Gemini Edit Request Failed', error);
+      } finally {
+        button.disabled = false;
+        button.textContent = originalLabel;
+      }
+    }
+
+    function applyGeminiEditPlan() {
+      const plan = state.pendingGeminiEdit;
+      if (!plan || plan.sourceRoot !== state.rootObject ||
+          plan.sourceAssetName !== state.assetName || !plan.operations.length) {
+        showDiagnosticError('The model changed after this edit plan was generated. Request a new plan.');
+        return;
+      }
+
+      try {
+        const currentContext = buildGeminiEditContext();
+        const currentSignature = geminiEditContextSignature(currentContext);
+        if (currentSignature !== plan.sourceSignature) {
+          state.pendingGeminiEdit = null;
+          updateGeminiEditButtons();
+          throw new Error('The model changed after Gemini prepared this plan. Request a new plan.');
+        }
+        const editedRoot = state.rootObject.clone(true);
+        const materialCopies = new Map();
+        const materialById = new Map();
+        state.materials.forEach((material, index) => {
+          const copy = material.clone();
+          materialCopies.set(material, copy);
+          materialById.set(`material-${index}`, copy);
+        });
+
+        const sourceObjects = [];
+        const clonedObjects = [];
+        state.rootObject.traverse((object) => {
+          if (!object.userData?.__isGizmo) sourceObjects.push(object);
+        });
+        editedRoot.traverse((object) => {
+          if (!object.userData?.__isGizmo) clonedObjects.push(object);
+        });
+        if (sourceObjects.length !== clonedObjects.length) {
+          throw new Error('Could not safely clone the model for editing.');
+        }
+        sourceObjects.forEach((source, index) => {
+          const copy = clonedObjects[index];
+          if (!source.isMesh) return;
+          const cloneMaterial = (material) => {
+            if (!material) return material;
+            if (!materialCopies.has(material)) materialCopies.set(material, material.clone());
+            return materialCopies.get(material);
+          };
+          copy.material = Array.isArray(source.material)
+            ? source.material.map(cloneMaterial)
+            : cloneMaterial(source.material);
+        });
+
+        const nodeByPath = new Map();
+        editedRoot.traverse((object) => {
+          if (!object.userData?.__isGizmo) {
+            nodeByPath.set(getGeminiNodePath(editedRoot, object), object);
+          }
+        });
+
+        plan.operations.forEach((operation) => {
+          if (operation.type === 'transform') {
+            const object = nodeByPath.get(operation.target);
+            if (!object) throw new Error(`Could not find model part ${operation.target}.`);
+            const { position, rotationDegrees, scale } = operation.changes;
+            if (position) object.position.fromArray(position);
+            if (rotationDegrees) {
+              object.rotation.set(...rotationDegrees.map((value) => THREE.MathUtils.degToRad(value)));
+            }
+            if (scale) object.scale.fromArray(scale);
+            return;
+          }
+
+          const material = materialById.get(operation.target);
+          if (!material) throw new Error(`Could not find material ${operation.target}.`);
+          const { color, roughness, metalness } = operation.changes;
+          if (color && material.color) material.color.set(color);
+          if (roughness !== undefined && 'roughness' in material) material.roughness = roughness;
+          if (metalness !== undefined && 'metalness' in material) material.metalness = metalness;
+          material.needsUpdate = true;
+        });
+
+        editedRoot.updateMatrixWorld(true);
+        state.geminiUndoSnapshot = {
+          rootObject: state.rootObject,
+          clips: state.clips,
+          assetName: state.assetName,
+          modeLabel: state.modeLabel,
+          modeVariant: state.modeVariant,
+        };
+        state.preserveGeminiUndoSnapshot = true;
+        loadAssetIntoViewport(editedRoot, state.clips, state.assetName, 'GEMINI EDITED', 'emerald');
+        if (state.rootObject !== editedRoot) {
+          state.geminiUndoSnapshot = null;
+          state.preserveGeminiUndoSnapshot = false;
+          throw new Error('AeroCAD could not load the edited model.');
+        }
+        state.geminiUndoSnapshot.appliedRoot = editedRoot;
+        const appliedContext = buildGeminiEditContext();
+        state.geminiUndoSnapshot.appliedSignature = geminiEditContextSignature(appliedContext);
+        document.getElementById('geminiEditSummary').textContent =
+          `${plan.summary} Applied. Use Undo last AI edit to restore the prior model.`;
+        showToast('Gemini edits applied. Export a GLB to save the changes.');
+      } catch (error) {
+        showDiagnosticError('Could Not Apply Gemini Edits', error);
+      } finally {
+        updateGeminiEditButtons();
+      }
+    }
+
+    function undoGeminiEdit() {
+      const snapshot = state.geminiUndoSnapshot;
+      if (!snapshot) return;
+      if (state.rootObject !== snapshot.appliedRoot ||
+          geminiEditContextSignature(buildGeminiEditContext()) !== snapshot.appliedSignature) {
+        showDiagnosticError('The model has changed since the Gemini edit; undo would discard those later changes.');
+        return;
+      }
+      state.geminiUndoSnapshot = null;
+      loadAssetIntoViewport(
+        snapshot.rootObject,
+        snapshot.clips,
+        snapshot.assetName,
+        snapshot.modeLabel,
+        snapshot.modeVariant
+      );
+      showToast('Restored the model before the last Gemini edit.');
+      updateGeminiEditButtons();
+    }
+
     async function exportGeminiReviewPack() {
       const button = document.getElementById('btnExportGeminiReviewPack');
       const originalButtonContent = button.innerHTML;
@@ -3241,6 +3711,9 @@
     });
 
     document.getElementById('btnExportGeminiReviewPack').addEventListener('click', exportGeminiReviewPack);
+    document.getElementById('btnRequestGeminiEdit').addEventListener('click', requestGeminiEditPlan);
+    document.getElementById('btnApplyGeminiEdit').addEventListener('click', applyGeminiEditPlan);
+    document.getElementById('btnUndoGeminiEdit').addEventListener('click', undoGeminiEdit);
 
     // -------------------------------------------------------------------------
     // GLTF 2.0 JSON & .GLTF + .BIN ZIP PACKAGE CONVERTERS
