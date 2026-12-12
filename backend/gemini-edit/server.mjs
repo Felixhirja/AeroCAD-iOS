@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
 import { normalizeEditPlan, validateEditRequest } from './validation.mjs';
 
 const MAX_BODY_BYTES = 10_000_000;
@@ -44,13 +43,6 @@ class HttpError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-function equalSecret(actual, expected) {
-  const actualBytes = Buffer.from(actual);
-  const expectedBytes = Buffer.from(expected);
-  return actualBytes.length === expectedBytes.length &&
-    timingSafeEqual(actualBytes, expectedBytes);
 }
 
 function sendJson(response, status, value) {
@@ -163,16 +155,12 @@ export function createGeminiEditServer({
   logger = console,
 } = {}) {
   const apiKey = env.GEMINI_API_KEY;
-  const accessToken = env.AERO_CAD_ACCESS_TOKEN;
   const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
   const allowedOrigins = new Set((env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean));
   if (!apiKey) throw new Error('GEMINI_API_KEY is required.');
-  if (!accessToken || accessToken.length < 32) {
-    throw new Error('AERO_CAD_ACCESS_TOKEN must be configured with at least 32 characters.');
-  }
   if (allowedOrigins.size === 0) throw new Error('ALLOWED_ORIGINS must contain at least one origin.');
   for (const origin of allowedOrigins) {
     let parsedOrigin;
@@ -197,7 +185,7 @@ export function createGeminiEditServer({
     if (origin) {
       response.setHeader('Access-Control-Allow-Origin', origin);
       response.setHeader('Vary', 'Origin');
-      response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
       response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     }
     if (request.method === 'OPTIONS') {
@@ -214,14 +202,6 @@ export function createGeminiEditServer({
       return;
     }
 
-    const authorization = request.headers.authorization || '';
-    const suppliedToken = authorization.startsWith('Bearer ')
-      ? authorization.slice('Bearer '.length)
-      : '';
-    if (!equalSecret(suppliedToken, accessToken)) {
-      sendJson(response, 401, { error: 'A valid access token is required.' });
-      return;
-    }
     const clientIp = (request.headers['x-forwarded-for'] || request.socket.remoteAddress || 'unknown')
       .toString().split(',')[0].trim();
     if (!allowRequest(clientIp)) {
