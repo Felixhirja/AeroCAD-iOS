@@ -14,6 +14,14 @@ Native SwiftUI + WKWebView wrapper for the AERO-CAD glTF / GLB / ZIP 3D Inspecto
 3. Download the `AeroCAD-iOS-IPA` artifact containing `AeroCAD-unsigned.ipa`.
 4. Install it on your iPhone or iPad using **AltStore**, **SideStore**, **Sideloadly**, or sign it with your Apple Developer certificate.
 
+## Web Version (GitHub Pages)
+The same web app bundled into the iOS wrapper is also deployed to GitHub Pages, so it runs in any modern browser:
+1. In the repository settings, open **Settings → Pages** and set **Source** to **GitHub Actions** (one-time setup).
+2. Push to `main` (or run the **Deploy AERO-CAD Web (GitHub Pages)** workflow from the **Actions** tab).
+3. Open `https://<your-username>.github.io/AeroCAD-iOS/`.
+
+The site is published straight from `AeroCAD/Resources/index.html`, so the web and iOS versions always stay in sync.
+
 ## Option 2: Build Locally in Xcode (macOS)
 1. Install XcodeGen (`brew install xcodegen`).
 2. Run:
