@@ -5,7 +5,7 @@ Native SwiftUI + WKWebView wrapper for the AERO-CAD glTF / GLB / ZIP 3D Inspecto
 ## Features Included
 - **Bundled Web App (`AeroCAD/Resources/index.html`)**: Served over an HTTPS base URL so Three.js ES module `importmap` imports work cleanly inside `WKWebView`.
 - **Native Export Bridge**: Intercepts `.glb`, `.gltf`, and `.zip` Blob exports and opens the native iOS Share / **Save to Files** sheet (with iPadOS popover anchoring).
-- **Gemini Model Editor**: Sends six rendered views and scene metadata to a configured backend; reviews validated transform/material edits before applying them to a cloned scene. Use a backend-configured key or enter a session-only key in API Settings.
+- **Gemini Model Editor**: Sends six rendered views and scene metadata directly to Gemini; reviews validated transform/material edits before applying them to a cloned scene.
 - **Files App Integration**: Registers `.glb`, `.gltf`, and `.zip` document types so tapping a 3D model in the iOS Files app or AirDrop opens it straight into AERO-CAD.
 - **Custom App Icon & Dark Launch Screen**: Includes a 1024x1024 icon and `#0b0f17` launch color matching the app UI.
 
@@ -39,12 +39,10 @@ from the **Actions** tab, selecting the default branch.
 
 The editor supports named-node position, rotation, and scale changes plus PBR material color, roughness, and metalness. It does not rewrite mesh topology or generate new geometry. Gemini returns a constrained edit plan; AeroCAD applies it to a cloned scene, lets you inspect the result and undo it, and exports the resulting model through the existing GLB export.
 
-The app has no built-in Gemini API key or default backend. Deploy the service
-described in [backend/README.md](backend/README.md), then enter its URL in the
-**Optimizer** tab's **API Settings**. Optionally enter a Gemini API key for the
-current page session; it is sent to that backend, so use only a backend you
-trust. Describe the edit and review the plan before applying it.
-The prompt, six rendered JPEG views, and scene metadata are sent to the
-configured backend; the original GLB is not uploaded. The service is publicly
-callable unless protected separately; see the backend README for cost and
-security guidance.
+Enter your Gemini API key in the **Optimizer** tab's **API Settings**. The key
+is kept only in the current page and requests go directly to Google's Gemini
+API; no backend URL or service deployment is needed for editing. The key is
+visible to the browser and sent directly to Google, so use a restricted API key
+and do not use a shared or production server-side key here. The prompt, six
+rendered JPEG views, and scene metadata are sent to Gemini; the original GLB is
+not uploaded. Review the proposed plan before applying it.
