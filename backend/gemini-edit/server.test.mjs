@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGeminiEditServer } from './server.mjs';
 
-const accessToken = 'a'.repeat(48);
 const origin = 'https://aerocad.example';
 const perspectiveLength = Math.hypot(1, 0.65, 1);
 const context = {
@@ -34,7 +33,6 @@ async function startTestServer(t, fetchImpl) {
   const server = createGeminiEditServer({
     env: {
       GEMINI_API_KEY: 'test-key',
-      AERO_CAD_ACCESS_TOKEN: accessToken,
       ALLOWED_ORIGINS: origin,
     },
     fetchImpl,
@@ -47,21 +45,6 @@ async function startTestServer(t, fetchImpl) {
   const address = server.address();
   return `http://127.0.0.1:${address.port}`;
 }
-
-test('requires the configured access token before calling Gemini', async (t) => {
-  let upstreamCalls = 0;
-  const baseUrl = await startTestServer(t, async () => {
-    upstreamCalls++;
-    throw new Error('Gemini must not be called for unauthorized requests.');
-  });
-  const response = await fetch(`${baseUrl}/api/edit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify(body),
-  });
-  assert.equal(response.status, 401);
-  assert.equal(upstreamCalls, 0);
-});
 
 test('returns only validated Gemini operations for allowed callers', async (t) => {
   let upstreamPayload;
@@ -84,7 +67,6 @@ test('returns only validated Gemini operations for allowed callers', async (t) =
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
       Origin: origin,
     },
     body: JSON.stringify(body),
@@ -105,7 +87,6 @@ test('rejects origins not explicitly allowlisted', async (t) => {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
       Origin: 'https://attacker.example',
     },
     body: JSON.stringify(body),
@@ -128,7 +109,6 @@ test('rejects Gemini plans that target objects outside the supplied model', asyn
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
       Origin: origin,
     },
     body: JSON.stringify(body),

@@ -52,10 +52,10 @@ deployment. Manual runs must also select the default branch.
 
 The editor supports named-node position, rotation, and scale changes plus PBR material color, roughness, and metalness. It does not rewrite mesh topology or generate new geometry. Gemini returns a constrained edit plan; AeroCAD applies it to a cloned scene, lets you inspect the result and undo it, and exports the resulting model through the existing GLB export.
 
-The app does not contain a Gemini API key or default backend. For local backend development, copy `backend/gemini-edit/.env.example` to `backend/gemini-edit/.env` and add your Gemini API key there. `.env` is ignored by Git; do not commit it. Start the backend with `npm start --prefix backend/gemini-edit`. The backend still requires `AERO_CAD_ACCESS_TOKEN` and `ALLOWED_ORIGINS` in its environment.
+The app does not contain a Gemini API key or default backend. For local backend development, copy `backend/gemini-edit/.env.example` to `backend/gemini-edit/.env` and add your Gemini API key there. `.env` is ignored by Git; do not commit it. Start the backend with `npm start --prefix backend/gemini-edit`. The backend requires `ALLOWED_ORIGINS` in its environment.
 
 To enable editing in the hosted app:
-1. Deploy `backend/gemini-edit` to Cloud Run. Create Secret Manager secrets for `GEMINI_API_KEY` and a random `AERO_CAD_ACCESS_TOKEN` (at least 32 characters). The token is an access control for your service, not the Gemini key.
+1. Deploy `backend/gemini-edit` to Cloud Run. Create a Secret Manager secret for `GEMINI_API_KEY`.
 2. Set `ALLOWED_ORIGINS` to the exact origins you use, typically `https://felixhirja.github.io` and `https://aerocad.local`.
 3. Deploy the service with those environment settings and secrets:
    ```bash
@@ -63,9 +63,9 @@ To enable editing in the hosted app:
      --source backend/gemini-edit \
      --region YOUR_REGION \
      --allow-unauthenticated \
-     --set-secrets=GEMINI_API_KEY=gemini-api-key:latest,AERO_CAD_ACCESS_TOKEN=aerocad-access-token:latest \
+     --set-secrets=GEMINI_API_KEY=gemini-api-key:latest \
      --set-env-vars="ALLOWED_ORIGINS=https://felixhirja.github.io\,https://aerocad.local"
    ```
-4. In AERO-CAD’s **Optimizer** tab, enter the Cloud Run URL and the same access token, describe the desired changes, then review and apply Gemini’s edit plan.
+4. In AERO-CAD’s **Optimizer** tab, enter the Cloud Run URL, describe the desired changes, then review and apply Gemini’s edit plan.
 
-The edit prompt, six rendered JPEG views, and scene metadata are sent to the configured backend; the original GLB is not uploaded. The backend requires HTTPS outside localhost, validates edit targets and value ranges, and rate-limits requests. The access token is kept in the current page session and is not saved by the app. Run backend checks with `npm test --prefix backend/gemini-edit`.
+The edit prompt, six rendered JPEG views, and scene metadata are sent to the configured backend; the original GLB is not uploaded. The backend requires HTTPS outside localhost, validates edit targets and value ranges, and rate-limits requests. Run backend checks with `npm test --prefix backend/gemini-edit`.
