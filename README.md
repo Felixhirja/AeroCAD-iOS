@@ -39,20 +39,10 @@ from the **Actions** tab, selecting the default branch.
 
 The editor supports named-node position, rotation, and scale changes plus PBR material color, roughness, and metalness. It does not rewrite mesh topology or generate new geometry. Gemini returns a constrained edit plan; AeroCAD applies it to a cloned scene, lets you inspect the result and undo it, and exports the resulting model through the existing GLB export.
 
-The app does not contain a Gemini API key or default backend. For local backend development, copy `backend/gemini-edit/.env.example` to `backend/gemini-edit/.env` and add your Gemini API key there. `.env` is ignored by Git; do not commit it. Start the backend with `npm start --prefix backend/gemini-edit`. The backend requires `ALLOWED_ORIGINS` in its environment.
-
-To enable editing in the hosted app:
-1. Deploy `backend/gemini-edit` to Cloud Run. Create a Secret Manager secret for `GEMINI_API_KEY`.
-2. Set `ALLOWED_ORIGINS` to the exact origins you use, typically `https://felixhirja.github.io` and `https://aerocad.local`.
-3. Deploy the service with those environment settings and secrets:
-   ```bash
-   gcloud run deploy aerocad-gemini-edit \
-     --source backend/gemini-edit \
-     --region YOUR_REGION \
-     --allow-unauthenticated \
-     --set-secrets=GEMINI_API_KEY=gemini-api-key:latest \
-     --set-env-vars="ALLOWED_ORIGINS=https://felixhirja.github.io\,https://aerocad.local"
-   ```
-4. In AERO-CAD’s **Optimizer** tab, enter the Cloud Run URL, describe the desired changes, then review and apply Gemini’s edit plan.
-
-The edit prompt, six rendered JPEG views, and scene metadata are sent to the configured backend; the original GLB is not uploaded. The backend requires HTTPS outside localhost, validates edit targets and value ranges, and rate-limits requests. Run backend checks with `npm test --prefix backend/gemini-edit`.
+The app has no Gemini API key or default backend. Deploy the service described
+in [backend/README.md](backend/README.md), then enter its URL in the
+**Optimizer** tab, describe the edit, and review the plan before applying it.
+The prompt, six rendered JPEG views, and scene metadata are sent to the
+configured backend; the original GLB is not uploaded. The service is publicly
+callable unless protected separately; see the backend README for cost and
+security guidance.

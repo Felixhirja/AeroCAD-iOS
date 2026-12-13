@@ -29,15 +29,19 @@ function validateVector(value, label, min, max) {
   return value;
 }
 
-export function validateEditRequest(body) {
+export function validateEditRequest(body, {
+  maxImageBytes = MAX_IMAGE_BYTES,
+  maxTotalImageBytes = MAX_TOTAL_IMAGE_BYTES,
+  maxContextLength = MAX_CONTEXT_LENGTH,
+} = {}) {
   if (!isRecord(body)) throw new Error('Request body must be an object.');
-  if (typeof body.prompt !== 'string' || body.prompt.trim().length < 3 ||
+  if (typeof body.prompt !== 'string' || !body.prompt.trim() ||
       body.prompt.length > MAX_PROMPT_LENGTH) {
-    throw new Error(`prompt must contain between 3 and ${MAX_PROMPT_LENGTH} characters.`);
+    throw new Error(`prompt must contain between 1 and ${MAX_PROMPT_LENGTH} characters.`);
   }
   if (!isRecord(body.modelSummary) ||
-      JSON.stringify(body.modelSummary).length > MAX_CONTEXT_LENGTH) {
-    throw new Error('modelSummary must be an object smaller than 200 KB.');
+      JSON.stringify(body.modelSummary).length > maxContextLength) {
+    throw new Error(`modelSummary must be an object smaller than ${maxContextLength} characters.`);
   }
   if (!Array.isArray(body.nodes) || body.nodes.length === 0 || body.nodes.length > 500 ||
       body.nodes.some((node) => !isRecord(node) ||
@@ -72,13 +76,13 @@ export function validateEditRequest(body) {
         imageBytes[2] !== 0xff || imageBytes.at(-2) !== 0xff || imageBytes.at(-1) !== 0xd9) {
       throw new Error('Each view must contain valid JPEG data.');
     }
-    if (imageBytes.length > MAX_IMAGE_BYTES) {
-      throw new Error('Each view must be no larger than 2 MB.');
+    if (imageBytes.length > maxImageBytes) {
+      throw new Error(`Each view must be no larger than ${maxImageBytes} bytes.`);
     }
     totalImageBytes += imageBytes.length;
   }
-  if (totalImageBytes > MAX_TOTAL_IMAGE_BYTES) {
-    throw new Error('Combined model views must be no larger than 6 MB.');
+  if (totalImageBytes > maxTotalImageBytes) {
+    throw new Error(`Combined model views must be no larger than ${maxTotalImageBytes} bytes.`);
   }
 
   return {
@@ -92,7 +96,7 @@ export function validateEditRequest(body) {
 
 export function normalizeEditPlan(plan, context) {
   if (!isRecord(plan) || typeof plan.summary !== 'string' ||
-      plan.summary.length === 0 || plan.summary.length > 1200 ||
+      !plan.summary.trim() || plan.summary.length > 1200 ||
       !Array.isArray(plan.operations) || plan.operations.length > MAX_OPERATIONS) {
     throw new Error('Gemini returned an invalid edit plan.');
   }
@@ -110,7 +114,8 @@ export function normalizeEditPlan(plan, context) {
       if (typeof target !== 'string' || !targetNode) {
         throw new Error('Gemini targeted a node that is not in the current model.');
       }
-      if (targetNode.animationProtected) {
+      if (targetNode.animationProtected || targetNode.name === 'PilotEyeAnchor' ||
+          (typeof targetNode.name === 'string' && targetNode.name.startsWith('MFD_Slot_'))) {
         throw new Error('Gemini cannot transform animation-protected nodes or rig anchors.');
       }
       const keys = Object.keys(changes);
@@ -163,5 +168,5 @@ export function normalizeEditPlan(plan, context) {
     throw new Error('Gemini returned an unsupported edit operation.');
   });
 
-  return { summary: plan.summary, operations };
+  return { summary: plan.summary.trim(), operations };
 }
