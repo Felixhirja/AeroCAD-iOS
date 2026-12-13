@@ -15,28 +15,15 @@ Native SwiftUI + WKWebView wrapper for the AERO-CAD glTF / GLB / ZIP 3D Inspecto
 3. Download the `AeroCAD-iOS-IPA` artifact containing `AeroCAD-unsigned.ipa`.
 4. Install it on your iPhone or iPad using **AltStore**, **SideStore**, **Sideloadly**, or sign it with your Apple Developer certificate.
 
-## Web Version (Public GitHub Pages Repository)
-The private iOS repository publishes the web app to the public deploy-only repository
-`Felixhirja/AeroCAD-iOS-Web`. The published HTML, including its JavaScript and CSS,
-and its deployment history are public.
+## Web Version (GitHub Pages)
+The public repository publishes the web app at
+`https://felixhirja.github.io/AeroCAD-iOS/` using GitHub Pages.
+In **Settings → Pages**, set **Source** to **GitHub Actions**. No personal
+access token or deploy key is required.
 
-One-time setup:
-1. Create the public `Felixhirja/AeroCAD-iOS-Web` repository.
-2. Create a fine-grained GitHub personal access token limited to that public repository
-   with **Contents: Read and write** permission.
-3. In this private repository, open **Settings → Secrets and variables → Actions**
-   and add the token as `DEPLOY_PAT`.
-4. Push this workflow to the default branch (`main`), then run **Deploy AERO-CAD
-   Web (Public Repository)** from the **Actions** tab if it hasn't run already.
-   The workflow creates the `gh-pages` branch.
-5. In the public repository, open **Settings → Pages**, set **Source** to
-   **Deploy from a branch**, and select `gh-pages` / `(root)`.
-
-The public site will be available at
-`https://felixhirja.github.io/AeroCAD-iOS-Web/`.
-
-Changes to `AeroCAD/Resources/index.html` on the default branch trigger a new
-deployment. Manual runs must also select the default branch.
+Changes to `AeroCAD/Resources/index.html` or the deployment workflow on the
+default branch trigger a deployment. You can also run **Deploy AERO-CAD Web**
+from the **Actions** tab, selecting the default branch.
 
 ## Option 2: Build Locally in Xcode (macOS)
 1. Install XcodeGen (`brew install xcodegen`).
