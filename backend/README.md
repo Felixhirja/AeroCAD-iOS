@@ -43,9 +43,18 @@ If the secret or service account already exists, skip its creation command.
 Grant the deployer the necessary Cloud Run, Cloud Build, Artifact Registry,
 Secret Manager, and service-account permissions. After deployment, copy the
 service URL from `gcloud run services describe aerocad-gemini --region "$REGION" --format='value(status.url)'`
-into **Backend URL** in the app. Do not append `/api/edit`; the app adds it.
-The deployment uses a Secret Manager reference rather than storing the API key
-in the app, image, source code, or repository.
+into **Backend URL** in the app's **API Settings**. Do not append `/api/edit`;
+the app adds it. The deployment uses a Secret Manager reference rather than
+storing the default API key in the image, source code, or repository.
+
+The app can instead send a user-supplied Gemini API key in the
+`X-Gemini-Api-Key` request header. It takes precedence over the backend key for
+that request only. The app keeps this key in the page until reload or close; it
+does not save it with the backend URL. Only send a key to a backend you trust:
+the backend and any intermediary terminating TLS can access it. Avoid logging
+request headers. If all users supply their own keys, the service can run
+without `GEMINI_API_KEY`; omit the secret creation, IAM binding, and
+`--set-secrets` deployment steps above.
 
 **Public access and cost:** the app does not send an access token, so the
 service is publicly callable and accepts CORS from any origin. CORS is not
@@ -55,9 +64,9 @@ production, add an external protection layer such as a load balancer with
 Cloud Armor rate limits. The instance/concurrency limits above are not an
 authentication or per-user billing control.
 
-For local development, set `GEMINI_API_KEY` in your environment, then run
-`npm ci` and `npm start` in `backend`. The service listens on `PORT` (8080 by
-default). The app accepts `http://localhost:8080` for local use.
+For local development, optionally set `GEMINI_API_KEY` in your environment,
+then run `npm ci` and `npm start` in `backend`. The service listens on `PORT`
+(8080 by default). The app accepts `http://localhost:8080` for local use.
 
 ## Frontend contract
 

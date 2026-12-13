@@ -190,12 +190,11 @@ async function generatePlan(ai, request, logger) {
   }
 }
 
-export function createApp({ ai, logger = console } = {}) {
-  if (!ai?.models?.generateContent) throw new Error('A Gemini client is required.');
+export function createApp({ ai, createClient = (apiKey) => new GoogleGenAI({ apiKey }), logger = console } = {}) {
   return createServer(async (request, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*');
     response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Gemini-Api-Key');
 
     if (request.method === 'OPTIONS') {
       response.writeHead(204);
@@ -212,6 +211,16 @@ export function createApp({ ai, logger = console } = {}) {
     }
 
     try {
+      const apiKey = request.headers['x-gemini-api-key'];
+      if (apiKey !== undefined &&
+          (typeof apiKey !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(apiKey))) {
+        request.resume();
+        throw new HttpError(400, 'Invalid Gemini API key header.');
+      }
+      if (!apiKey && !ai) {
+        request.resume();
+        throw new HttpError(400, 'Enter a Gemini API key in API Settings or configure one on the backend.');
+      }
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '')) {
         throw new HttpError(415, 'Content-Type must be application/json.');
       }
@@ -232,7 +241,8 @@ export function createApp({ ai, logger = console } = {}) {
       }
       let plan;
       try {
-        plan = await generatePlan(ai, editRequest, logger);
+        const client = apiKey ? createClient(apiKey) : ai;
+        plan = await generatePlan(client, editRequest, logger);
       } catch (error) {
         if (error instanceof HttpError) throw error;
         logger.error('[AERO-CAD Gemini] Generation or validation failed:', error.name);
@@ -250,8 +260,9 @@ export function createApp({ ai, logger = console } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is required.');
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  const ai = process.env.GEMINI_API_KEY
+    ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+    : undefined;
   const server = createApp({ ai });
   const port = Number(process.env.PORT || 8080);
   server.listen(port, '0.0.0.0', () => {

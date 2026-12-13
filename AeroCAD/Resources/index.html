@@ -408,11 +408,24 @@
           <p class="text-[11px] text-slate-400 leading-relaxed">
             Describe a change. Review Gemini's proposed named-part transform or PBR material edits before applying; undo them if needed. Vertex-level reshaping is not supported. Generate sends six rendered views and scene metadata to your backend.
           </p>
-          <label class="block space-y-1">
-            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Backend URL</span>
-            <input id="geminiEditEndpoint" type="url" autocomplete="url" placeholder="https://your-service.run.app"
-              class="w-full rounded-lg bg-panel border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500" />
-          </label>
+          <details open class="rounded-lg bg-panel border border-line p-2.5 space-y-2">
+            <summary class="cursor-pointer text-xs font-semibold text-slate-200">API Settings</summary>
+            <label class="block space-y-1">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Backend URL</span>
+              <input id="geminiEditEndpoint" type="url" autocomplete="url" placeholder="https://your-service.run.app"
+                class="w-full rounded-lg bg-void border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Gemini API key (optional)</span>
+              <input id="geminiApiKey" type="password" autocomplete="off" maxlength="512" placeholder="Leave blank to use the backend key"
+                class="w-full rounded-lg bg-void border border-line px-2.5 py-2 text-xs text-white placeholder:text-slate-500" />
+            </label>
+            <p class="text-[11px] text-slate-400">The key stays in this page until it is closed or reloaded and is sent to the backend you enter. Only use a backend you trust.</p>
+            <button id="btnSaveGeminiEndpoint" type="button"
+              class="rounded-lg bg-elevated hover:bg-slate-800 border border-line px-2.5 py-1.5 text-xs text-slate-200">
+              Save backend URL
+            </button>
+          </details>
           <label class="block space-y-1">
             <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Describe the edit</span>
             <textarea id="geminiEditPrompt" rows="3" maxlength="1000" placeholder="Make the wing tips 15% longer and paint the body dark blue."
@@ -3420,9 +3433,48 @@
       undoButton.disabled = !canUndo;
     }
 
+    const geminiEndpointStorageKey = 'aerocad.gemini.backendUrl';
+
+    function parseGeminiEndpoint(value) {
+      const endpoint = new URL(value);
+      if (endpoint.protocol !== 'https:' &&
+          !(endpoint.protocol === 'http:' && endpoint.hostname === 'localhost')) {
+        throw new Error('The Gemini backend must use HTTPS (HTTP is allowed for localhost).');
+      }
+      if (endpoint.username || endpoint.password) {
+        throw new Error('The Gemini backend URL must not contain credentials.');
+      }
+      return endpoint;
+    }
+
+    try {
+      const savedEndpoint = localStorage.getItem(geminiEndpointStorageKey);
+      if (savedEndpoint) document.getElementById('geminiEditEndpoint').value = savedEndpoint;
+    } catch (error) {
+      showDiagnosticError('Could not load the saved backend URL', error);
+    }
+
+    document.getElementById('btnSaveGeminiEndpoint').addEventListener('click', () => {
+      try {
+        const input = document.getElementById('geminiEditEndpoint');
+        if (input.value.trim()) {
+          const endpoint = parseGeminiEndpoint(input.value.trim());
+          input.value = endpoint.origin;
+          localStorage.setItem(geminiEndpointStorageKey, endpoint.origin);
+          showToast('Backend URL saved. The API key is not saved.');
+        } else {
+          localStorage.removeItem(geminiEndpointStorageKey);
+          showToast('Saved backend URL removed.');
+        }
+      } catch (error) {
+        showDiagnosticError('Could not save the backend URL', error);
+      }
+    });
+
     async function requestGeminiEditPlan() {
       const button = document.getElementById('btnRequestGeminiEdit');
       const endpointValue = document.getElementById('geminiEditEndpoint').value.trim();
+      const apiKey = document.getElementById('geminiApiKey').value.trim();
       const prompt = document.getElementById('geminiEditPrompt').value.trim();
       if (!state.rootObject) {
         showDiagnosticError('Load a model before requesting Gemini edits.');
@@ -3435,10 +3487,7 @@
 
       let editUrl;
       try {
-        const endpoint = new URL(endpointValue);
-        if (endpoint.protocol !== 'https:' && endpoint.hostname !== 'localhost') {
-          throw new Error('The Gemini backend must use HTTPS.');
-        }
+        const endpoint = parseGeminiEndpoint(endpointValue);
         editUrl = new URL('/api/edit', endpoint).toString();
       } catch (error) {
         showDiagnosticError('Invalid Gemini backend URL', error);
@@ -3470,15 +3519,18 @@
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 120_000);
         button.textContent = 'Asking Gemini...';
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers['X-Gemini-Api-Key'] = apiKey;
         let response;
         try {
           response = await fetch(editUrl, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
+            headers,
             body: JSON.stringify({ prompt, ...context, views }),
             signal: controller.signal,
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-store',
           });
         } finally {
           clearTimeout(timeout);

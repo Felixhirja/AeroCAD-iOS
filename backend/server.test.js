@@ -50,10 +50,10 @@ async function startApp(t, ai) {
   return listen(t, createApp({ ai, logger: { error() {} } }));
 }
 
-function post(base, body) {
+function post(base, body, headers = {}) {
   return fetch(`${base}/api/edit`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: 'https://felixhirja.github.io' },
+    headers: { 'Content-Type': 'application/json', Origin: 'https://felixhirja.github.io', ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -111,12 +111,57 @@ test('handles preflight and rejects invalid requests without calling Gemini', as
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
   assert.match(preflight.headers.get('access-control-allow-headers'), /Content-Type/i);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /X-Gemini-Api-Key/i);
   const body = requestBody();
   body.views.pop();
   assert.equal((await post(base, body)).status, 400);
   assert.equal((await fetch(`${base}/api/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
   assert.equal((await fetch(`${base}/api/edit`, { method: 'POST', body: 'hello' })).status, 415);
   assert.equal(calls, 0);
+});
+
+test('uses the request key only for its own request and otherwise uses the backend key', async (t) => {
+  const keys = [];
+  let defaultCalls = 0;
+  const defaultClient = { models: { generateContent: async () => {
+    defaultCalls++;
+    return { text: JSON.stringify(validPlan) };
+  } } };
+  const server = createApp({
+    ai: defaultClient,
+    createClient: (key) => {
+      keys.push(key);
+      return { models: { generateContent: async () => ({ text: JSON.stringify(validPlan) }) } };
+    },
+    logger: { error() {} },
+  });
+  const base = await listen(t, server);
+  const results = await Promise.all([
+    post(base, requestBody(), { 'X-Gemini-Api-Key': 'first-test-key' }),
+    post(base, requestBody(), { 'X-Gemini-Api-Key': 'second-test-key' }),
+    post(base, requestBody()),
+  ]);
+  assert.deepEqual(results.map((response) => response.status), [200, 200, 200]);
+  assert.deepEqual(keys.sort(), ['first-test-key', 'second-test-key']);
+  assert.equal(defaultCalls, 1);
+  assert.equal((await post(base, requestBody(), { 'X-Gemini-Api-Key': 'bad key' })).status, 400);
+});
+
+test('requires a request key when no backend key is configured', async (t) => {
+  const keys = [];
+  const base = await listen(t, createApp({
+    createClient: (key) => {
+      keys.push(key);
+      return { models: { generateContent: async () => ({ text: JSON.stringify(validPlan) }) } };
+    },
+    logger: { error() {} },
+  }));
+  const missing = await post(base, requestBody());
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /API key/);
+  const provided = await post(base, requestBody(), { 'X-Gemini-Api-Key': 'session-test-key' });
+  assert.equal(provided.status, 200);
+  assert.deepEqual(keys, ['session-test-key']);
 });
 
 test('rejects invalid and protected model outputs but permits a no-op', async (t) => {
