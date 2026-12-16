@@ -1,0 +1,19 @@
+{
+  "name": "aero-cad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check backend/server.js && node --check backend/gemini-edit/validation.mjs",
+    "lint": "node --check server.js && node --check backend/server.js && node --check backend/gemini-edit/validation.mjs",
+    "test": "node --test backend/server.test.js backend/gemini-edit/validation.test.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0"
+  }
+}

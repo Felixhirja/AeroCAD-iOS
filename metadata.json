@@ -1,0 +1,8 @@
+{
+  "name": "AERO-CAD",
+  "description": "glTF, GLB, and ZIP 3D Inspector, Optimizer, and Gemini Model Editor.",
+  "requestFramePermissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
